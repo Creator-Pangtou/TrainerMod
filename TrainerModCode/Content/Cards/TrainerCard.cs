@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
+using BaseLib.Abstracts;
+using BaseLib.Utils;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using TrainerMod.Keywords;
+
+namespace TrainerMod.Content.Cards;
+
+[Pool(typeof(TrainerCardPool))]
+public abstract class TrainerCard(int cost, CardType type, CardRarity rarity, TargetType target, bool showInCardLibrary = true)
+    : CustomCardModel(cost, type, rarity, target, showInCardLibrary)
+{
+    protected abstract string FallbackPortraitPath { get; }
+
+    public sealed override string PortraitPath
+    {
+        get
+        {
+            var entry = Id.Entry;
+            var name = entry[(entry.LastIndexOf('-') + 1)..].ToLowerInvariant();
+#if TRAINER_INTEGRATED
+            const string root = Trainer.ResourceRoot;
+#else
+            const string root = "res://TrainerMod";
+#endif
+            var path = $"{root}/images/card_portraits/trainer/{name}.png";
+            return Godot.ResourceLoader.Exists(path) ? path : FallbackPortraitPath;
+        }
+    }
+
+    public sealed override string CustomPortraitPath => PortraitPath;
+    public sealed override string BetaPortraitPath => PortraitPath;
+
+    // 亢奋也可以指定野兽，但不会进入指令栏。
+    public virtual bool CanTargetOwnBeast => false;
+
+    public static bool CanTargetBeasts([NotNullWhen(true)] CardModel? card)
+        => card is TrainerCard { CanTargetOwnBeast: true };
+}
+
+/// <summary>只有明确实现野兽执行逻辑的原生指令牌可以交付。</summary>
+public abstract class TrainerCommandCard(int cost, CardType type, CardRarity rarity, TargetType target)
+    : TrainerCard(cost, type, rarity, target)
+{
+    public sealed override bool CanTargetOwnBeast => true;
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [TrainerKeywords.Command];
+
+    public abstract Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth);
+}

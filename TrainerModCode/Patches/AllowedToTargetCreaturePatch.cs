@@ -1,0 +1,50 @@
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using TrainerMod.Content.Cards;
+using TrainerMod.Systems;
+
+namespace TrainerMod.Patches;
+
+/// <summary>
+/// 让**指令牌**可以落到自己的野兽身上。
+///
+/// 原版判定只看 `TargetType`：攻击牌（AnyEnemy）打不到友方生物，`AnyAlly` 又只能选玩家。
+/// 这里对"拖动中的牌带指令关键词"这一种情况开绿灯：
+///  · 自己的野兽 → 允许；
+///  · 玩家自己（`AnyAlly` 的护主/兽性这类要能空放）→ 允许；
+///  · 其他玩家 → 禁止（指令只能指挥自己的野兽）；
+///  · 其他生物/敌人 → 交回原版。
+/// </summary>
+[HarmonyPatch(typeof(NTargetManager), "AllowedToTargetCreature")]
+internal static class AllowedToTargetCreaturePatch
+{
+    private static bool Prefix(Creature creature, ref bool __result)
+    {
+        var card = CommandTargeting.DraggedCard;
+        if (card is BloodRite rite)
+        {
+            __result = rite.CanSelect(creature);
+            return false;
+        }
+        if (!Content.Cards.TrainerCard.CanTargetBeasts(card) || card.Owner == null) return true;
+
+        if (creature == card.Owner.Creature)
+        {
+            __result = card.TargetType == TargetType.AnyAlly && TrainerMod.Keywords.TrainerKeywords.IsCommand(card) && creature.IsAlive;
+            return false;
+        }
+
+        if (creature.IsPlayer)
+        {
+            __result = false;
+            return false;
+        }
+
+        if (BeastCommands.AsBeast(creature) == null) return true;
+
+        __result = BeastCommands.IsOwnedBeast(creature, card.Owner);
+        return false;
+    }
+}

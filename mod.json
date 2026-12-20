@@ -1,0 +1,16 @@
+{
+  "id": "TrainerMod",
+  "name": "驯兽师 Trainer",
+  "author": "ModCraft",
+  "description": "新增角色「驯兽师」：唤醒野兽，把指令牌交付给野兽执行。美术暂用亡灵契约师与奥斯提的资源占位。",
+  "version": "0.1.0",
+  "has_dll": true,
+  "has_pck": false,
+  "dependencies": [
+    {
+      "id": "BaseLib",
+      "min_version": "3.4.7"
+    }
+  ],
+  "affects_gameplay": true
+}

@@ -1,0 +1,181 @@
+using System;
+using System.Threading.Tasks;
+using BaseLib.Abstracts;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Models;
+using TrainerMod.Content.Monsters;
+
+namespace TrainerMod.Content.Powers;
+
+/// <summary>
+/// 野兽身上的"指令栏"载体。**每个被唤醒的野兽身上都会挂一个**，它同时承担三件事：
+///  1. 声明该野兽有几个指令栏位（读 <see cref="BeastModel.CommandSlotCount"/>，可以随 power 增长）；
+///  2. 保存栏位内容（`InternalData`，每只野兽各自一份）；
+///  3. 野兽死亡时把栏位里的指令牌还回手牌。
+///
+/// ## 为什么状态放 power 而不是静态字典
+///  · 生命周期自动：野兽死亡 → power 随之移除，不用手工 `Forget`；
+///  · 写入点天然在确定性逻辑里（`OnPlay` / 钩子），不会出现"只有本机写了一次"的分叉；
+///  · 旧实现用 `Dictionary&lt;Creature, slot[]&gt;` + 补间定时器搬牌，那才是真正的分叉源。
+///
+/// ⚠️ **`InternalData` 不进存档、也不进联机整包**（原版 `NetFullCombatState` 对 power 只同步 id+amount）。
+/// 正常联机没问题（两端跑同一段确定性代码），战斗也不会中途存档；但若将来出现"战斗内重连/恢复"，
+/// 栏位内容会丢。这是当前 API 下无解的，写在这里免得以后有人当成 bug 查。
+/// </summary>
+public abstract class BeastCommandPower : CustomPowerModel
+{
+    /// <summary>一个栏位装的东西。实体牌仍在 <see cref="Content.Piles.CommandPile"/> 里，这里只记引用与还原信息。</summary>
+    public sealed class Slot
+    {
+        /// <summary>牌堆里的那张实体牌（回手/消耗时用）。</summary>
+        public CardModel? LiveCard;
+
+        /// <summary>用来造"执行副本"的模型 id。</summary>
+        public ModelId CardId = ModelId.none;
+
+
+        public bool IsEmpty => CardId == ModelId.none;
+
+        // 只记录本栏位实际添加的部分。离槽时不能清掉原牌自带的重放或消耗。
+        private bool _hawkReplay;
+        private bool _hawkExhaust;
+
+        internal void AttachHawk()
+        {
+            if (_hawkReplay || LiveCard is not { } card) return;
+            _hawkReplay = true;
+            card.BaseReplayCount += 1;
+            _hawkExhaust = !card.Keywords.Contains(CardKeyword.Exhaust);
+            if (_hawkExhaust) card.AddKeyword(CardKeyword.Exhaust);
+        }
+
+        internal void DetachHawk()
+        {
+            if (!_hawkReplay || LiveCard is not { } card) return;
+            _hawkReplay = false;
+            card.BaseReplayCount = Math.Max(0, card.BaseReplayCount - 1);
+            if (_hawkExhaust) card.RemoveKeyword(CardKeyword.Exhaust);
+            _hawkExhaust = false;
+        }
+    }
+
+    private sealed class State
+    {
+        public Slot?[] Slots = Array.Empty<Slot?>();
+
+        /// <summary>内容版本号，给 UI 轮询用（不参与任何游戏判定）。</summary>
+        public int Version;
+    }
+
+    public override PowerType Type => PowerType.Buff;
+
+    /// <summary>层数恒为 1，不显示数字。</summary>
+    public override PowerStackType StackType => PowerStackType.Single;
+
+    public override bool ShouldPlayVfx => false;
+
+    /// <summary>
+    /// 显示在状态栏：每只野兽身上挂**自己的**那一个（狼/鹰/熊各一种），
+    /// 图标与描述就是设计稿里该野兽的条目。头顶的指令栏是另一套 UI，两者都要有。
+    /// </summary>
+    protected override bool IsVisibleInternal => true;
+
+    /// <summary>能力图标借原版「仆从」图标（没有自备美术）。</summary>
+    public override string? CustomPackedIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/minion_power.png");
+
+    public override string? CustomBigIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/minion_power.png");
+
+    protected override object? InitInternalData() => new State();
+
+    private State S => GetInternalData<State>();
+
+    /// <summary>当前应有几个栏位（= 野兽基础栏位 + 扩栏 power）。</summary>
+    public int SlotCount => Owner?.Monster is BeastModel beast ? Math.Max(0, beast.CommandSlotCount) : 0;
+
+    public int Version => S.Version;
+
+    /// <summary>只读读取（UI 可用，不会改变状态）。</summary>
+    public Slot? Peek(int index)
+    {
+        var slots = S.Slots;
+        return index >= 0 && index < slots.Length ? slots[index] : null;
+    }
+
+    /// <summary>当前数组长度（UI 用；可能落后于 <see cref="SlotCount"/> 一格，直到确定性逻辑对齐它）。</summary>
+    public int PeekCount() => S.Slots.Length;
+
+    /// <summary>
+    /// 读取并确保数组长度与当前栏位数一致。**只能在确定性游戏逻辑里调用**
+    /// （交付、执行、power 施加钩子），UI 一律用 <see cref="Peek"/>。
+    /// </summary>
+    public Slot? Get(int index)
+    {
+        EnsureSize();
+        return Peek(index);
+    }
+
+    public void Set(int index, Slot? slot)
+    {
+        EnsureSize();
+        var slots = S.Slots;
+        if (index < 0 || index >= slots.Length) return;
+        slots[index]?.DetachHawk();
+        slots[index] = slot;
+        if (this is HawkCommandPower) slot?.AttachHawk();
+        S.Version++;
+    }
+
+    /// <summary>把数组对齐到当前栏位数：多出来的格子补 null，缩掉的格子里的牌已经在调用方处理好。</summary>
+    public void EnsureSize()
+    {
+        int want = SlotCount;
+        if (want == S.Slots.Length) return;
+
+        var old = S.Slots;
+        var fresh = new Slot?[want];
+        int copy = Math.Min(old.Length, want);
+        for (int i = copy; i < old.Length; i++) old[i]?.DetachHawk();
+        Array.Copy(old, fresh, copy);
+        S.Slots = fresh;
+        S.Version++;
+    }
+
+    /// <summary>所有非空栏位（顺序与格子一致）。</summary>
+    public Slot?[] Snapshot()
+    {
+        var slots = S.Slots;
+        var copy = new Slot?[slots.Length];
+        Array.Copy(slots, copy, slots.Length);
+        return copy;
+    }
+
+    /// <summary>清空某个栏位（不搬牌；搬牌由调用方 await <c>CardPileCmd</c> 完成）。</summary>
+    public Slot? Take(int index)
+    {
+        EnsureSize();
+        var slots = S.Slots;
+        if (index < 0 || index >= slots.Length) return null;
+        var slot = slots[index];
+        slots[index] = null;
+        slot?.DetachHawk();
+        S.Version++;
+        return slot;
+    }
+
+    /// <summary>
+    /// 野兽死亡：把栏位里的指令牌全部还回手牌。
+    /// 用 <c>AfterDeath</c> 而不是 `BeforeDeath` —— 后者触发时血量已归零，牌堆/手牌操作容易半途而废。
+    /// </summary>
+    public override async Task AfterDeath(PlayerChoiceContext choiceContext, Creature creature,
+#if TRAINER_115
+        MegaCrit.Sts2.Core.Models.CardModel? source,
+#endif
+        bool wasRemovalPrevented, float deathAnimLength)
+    {
+        if (creature != Owner || wasRemovalPrevented) return;
+        await Systems.BeastCommands.ReturnAllCommands(choiceContext, this);
+    }
+}

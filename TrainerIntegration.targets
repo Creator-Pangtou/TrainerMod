@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);TRAINER_INTEGRATED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)TrainerModCode/**/*.cs" Exclude="$(MSBuildThisFileDirectory)TrainerModCode/ModEntry.cs;$(MSBuildThisFileDirectory)TrainerModCode/PatchBootstrap.cs" />
+    <AdditionalFiles Remove="StS2Mod/localization/**/*.json" />
+    <AdditionalFiles Include="$(TrainerStage)/localization/**/*.json" />
+  </ItemGroup>
+</Project>

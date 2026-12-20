@@ -1,0 +1,16 @@
+{
+  "id": "TrainerMod",
+  "name": "驯兽师 Trainer",
+  "author": "ModCraft",
+  "description": "新增角色「驯兽师」，唤醒野兽并交付指令。包含专属打击、防御卡图及能量界面。",
+  "version": "0.1.0",
+  "has_dll": true,
+  "has_pck": true,
+  "dependencies": [
+    {
+      "id": "BaseLib",
+      "min_version": "3.4.10"
+    }
+  ],
+  "affects_gameplay": true
+}

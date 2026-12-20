@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="CheckDependencyPaths">
+    <!--
+      § StS2PathDiscovery.props：自动探测游戏路径（Sts2Path / Sts2DataDir / ModsPath）。
+      § local.props：显式覆盖游戏路径，可选（未建则走自动探测）。
+    -->
+    <Import Project=".\Sts2PathDiscovery.props"/>
+    <Import Project=".\local.props" Condition="Exists('.\local.props')"/>
+
+    <!--
+      **纯 DLL 模组**（mod.json 里 has_pck=false）：全部美术借原版亡灵契约师 / 奥斯提，
+      没有任何 res:// 资源，因此**不需要** Godot 工程、不需要 export_presets.cfg、不需要 pck 导出。
+      以后自备美术时再照 PaladinMod 加 Godot.NET.Sdk + export_presets + GodotPublish。
+    -->
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <LangVersion>14.0</LangVersion>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <AssemblyName>TrainerMod</AssemblyName>
+        <RootNamespace>TrainerMod</RootNamespace>
+        <Version>0.1.0</Version>
+        <AppOutputBase>$(MSBuildProjectDirectory)\</AppOutputBase>
+        <PathMap>$(AppOutputBase)=.\</PathMap>
+        <NoWarn>$(NoWarn);MSB3270;CS8618;CS8625;CS8600;CS8601;CS8602;CS8603;CS8604;CS8622</NoWarn>
+    </PropertyGroup>
+
+    <!-- 引用游戏本体 dll（不复制到输出）。仅当游戏数据目录存在时引用。 -->
+    <ItemGroup Condition="Exists('$(Sts2DataDir)')">
+        <Reference Include="0Harmony">
+            <HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="sts2">
+            <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="GodotSharp">
+            <HintPath>$(Sts2DataDir)/GodotSharp.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 依赖 BaseLib：从 NuGet 拉取（官方模板标准做法）。运行期由游戏加载工坊那份。 -->
+        <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.7" PrivateAssets="All"/>
+    </ItemGroup>
+
+    <!-- 资源目录不作为 C# 编译内容 -->
+    <ItemGroup>
+        <Compile Remove="images/**" />
+        <Compile Remove="localization/**" />
+        <Compile Remove="standalone/**" />
+        <Compile Remove="bin/**" />
+        <Compile Remove="obj/**" />
+    </ItemGroup>
+
+    <!-- 构建前校验：找不到游戏数据目录就报错，避免迷惑性编译错误 -->
+    <Target Name="CheckDependencyPaths">
+        <Error
+            Text=" Slay the Spire 2 data not found at path '$(Sts2DataDir)'"
+            Condition="'$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)')" />
+    </Target>
+
+    <!-- 构建后自动把 dll/pdb/mod.json 复制到游戏 mods 文件夹，实现"一键装机"。
+         只想验证编译、不想部署时，用 -p:ModsPath=<临时目录> 覆盖。 -->
+    <Target Name="CopyToModsFolderOnBuild" AfterTargets="Build">
+        <Message Text="Copying TrainerMod.dll / .pdb / mod.json to $(ModsPath)TrainerMod/" Importance="high" />
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModsPath)TrainerMod/" />
+        <Copy SourceFiles="mod.json" DestinationFolder="$(ModsPath)TrainerMod/" />
+        <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModsPath)TrainerMod/" />
+    </Target>
+</Project>
