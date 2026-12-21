@@ -246,7 +246,7 @@ public static class TrainerStrings
         [Prefix + "TRAINER.banter.alive.endTurnPing"] = "快点，狼都等急了！",
         [Prefix + "TRAINER.banter.dead.endTurnPing"] = "只有狼在低声呜咽。",
         [Prefix + "TRAINER.titleObject"] = "驯兽师",
-        [Prefix + "TRAINER.description"] = "与野兽同行的猎人。她能把指令牌交给野兽，让野兽替她出手。",
+        [Prefix + "TRAINER.description"] = "与野兽同行的猎人。\n永无休止地追寻，捕猎，驯服他的目标。",
         [Prefix + "TRAINER.pronounObject"] = "她",
         [Prefix + "TRAINER.possessiveAdjective"] = "她的",
         [Prefix + "TRAINER.pronounPossessive"] = "她的",

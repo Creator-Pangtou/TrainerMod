@@ -10,5 +10,25 @@ func _init():
     var n = scene.instantiate()
     if not n.get_node("Layers/Orb").texture or not n.get_node("Label"): quit(4); return
     n.free()
+    var bg = load("res://TrainerMod/scenes/char_select_bg_trainer.tscn")
+    if not bg: quit(5); return
+    var screen = bg.instantiate()
+    var image = screen.get_node("Background").texture
+    if not image or image.get_width() <= 0: quit(6); return
+    print("Selection background: ",image.get_size())
+    screen.free()
+    var sizes = {"char_select":Vector2(132,195),"character_icon":Vector2(85,85),"character_icon_outline":Vector2(85,85)}
+    for key in sizes:
+        var icon = load("res://TrainerMod/images/char_select/trainer/" + key + ".png")
+        if not icon or icon.get_size() != sizes[key]: quit(8); return
+        print(key," ",icon.get_size())
+    var avatar = load("res://TrainerMod/scenes/char_icon_trainer.tscn").instantiate()
+    if not avatar.texture or avatar.texture.get_size()!=Vector2(512,512): quit(9); return
+    avatar.free()
+    var cards = OS.get_cmdline_user_args().slice(1)
+    for file in cards:
+        var portrait = load("res://TrainerMod/images/card_portraits/trainer/" + file)
+        if not portrait or portrait.get_width() <= 0: quit(7); return
+    print("Card portraits: ",cards.size())
     print("PASS")
     quit()

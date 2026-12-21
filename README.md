@@ -10,9 +10,9 @@
 ./standalone/Build.ps1 -GameData 'D:/SteamLibrary/steamapps/common/Slay the Spire 2/data_sts2_windows_x86_64' -BaseLibDir 'D:/SteamLibrary/steamapps/workshop/content/2868840/3737335127/BaseLib' -Godot 'D:/Godot/Godot_v4.5.1-stable_mono_win64_console.exe'
 ```
 
-脚本编译 DLL、打包 PCK，并在空项目中验证卡图、能量图和能量计场景。成功后将 `dist/TrainerMod` 整个目录复制到游戏的 `mods` 下。构建脚本不会改动游戏安装目录。
+脚本编译 DLL、打包 PCK，并在空项目中验证卡图、选人背景、角色图标和能量界面。成功后将 `dist/TrainerMod` 整个目录复制到游戏的 `mods` 下。构建脚本不会改动游戏安装目录。
 
-已接入打击、防御和能量界面美术，其余卡牌缺图时使用游戏内占位资源。新野兽沿用占位模型。指令的施加、执行与重放不算出牌。尚未完成实机和联机验证。
+已接入 24 张卡图、选人背景、角色图标和能量界面美术，其余卡牌缺图时使用游戏内占位资源。新野兽沿用占位模型。指令的施加、执行与重放不算出牌。尚未完成实机和联机验证。
 
 ## 其他构建入口
 

@@ -17,8 +17,8 @@ public class TrainerCardPool : CustomCardPoolModel
     /// <summary>内部标识（非显示名）。</summary>
     public override string Title => "trainer";
 
-    /// <summary>棕色卡框。</summary>
-    public override Color ShaderColor => Trainer.ThemeBrown;
+    /// <summary>卡框使用较浅的暖棕色，独立于角色名和地图的主题色。</summary>
+    public override Color ShaderColor => new("C78D5D");
 
     /// <summary>牌库/卡组界面的小卡图标颜色。</summary>
     public override Color DeckEntryCardColor => Trainer.ThemeBrown;

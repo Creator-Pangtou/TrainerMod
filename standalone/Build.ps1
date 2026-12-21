@@ -21,7 +21,8 @@ $pck = "$out/TrainerMod.pck"
 if ($LASTEXITCODE) { throw 'Import failed' }
 & $Godot --headless --path "$PSScriptRoot/game" --script res://pack.gd -- $pck
 if ($LASTEXITCODE) { throw 'Pack failed' }
-& $Godot --headless --path "$PSScriptRoot/probe" --script res://verify.gd -- $pck
+$cards = @(Get-ChildItem "$PSScriptRoot/game/TrainerMod/images/card_portraits/trainer" -File -Filter "*.png" | Select-Object -ExpandProperty Name)
+& $Godot --headless --path "$PSScriptRoot/probe" --script res://verify.gd -- $pck @cards
 if ($LASTEXITCODE) { throw 'Resource validation failed' }
 Copy-Item "$PSScriptRoot/bin/Release/net9.0/TrainerMod.dll","$PSScriptRoot/bin/Release/net9.0/TrainerMod.pdb","$PSScriptRoot/mod.json" -Destination $out -Force
 Write-Output $out

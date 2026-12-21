@@ -38,6 +38,12 @@ public sealed class Trainer : PlaceholderCharacterModel
 #if TRAINER_INTEGRATED
 #if TRAINER_115
     internal const string ResourceRoot = "res://TrainerMod";
+    private const string SelectDir = ResourceRoot + "/images/char_select/trainer/";
+    public override string CustomCharacterSelectIconPath => SelectDir + "char_select.png";
+    public override string CustomIconTexturePath => SelectDir + "character_icon.png";
+    public override string CustomIconOutlineTexturePath => SelectDir + "character_icon_outline.png";
+    public override string CustomIconPath => ResourceRoot + "/scenes/char_icon_trainer.tscn";
+    public override string CustomCharacterSelectBg => ResourceRoot + "/scenes/char_select_bg_trainer.tscn";
 #else
     internal const string ResourceRoot = StS2Mod.StS2ModCode.MainFile.ResPath;
 #endif
