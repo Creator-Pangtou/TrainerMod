@@ -25,7 +25,7 @@ namespace TrainerMod.Content.Powers;
 /// 正常联机没问题（两端跑同一段确定性代码），战斗也不会中途存档；但若将来出现"战斗内重连/恢复"，
 /// 栏位内容会丢。这是当前 API 下无解的，写在这里免得以后有人当成 bug 查。
 /// </summary>
-public abstract class BeastCommandPower : CustomPowerModel
+public abstract class BeastCommandPower : TrainerPower
 {
     /// <summary>一个栏位装的东西。实体牌仍在 <see cref="Content.Piles.CommandPile"/> 里，这里只记引用与还原信息。</summary>
     public sealed class Slot
@@ -35,7 +35,6 @@ public abstract class BeastCommandPower : CustomPowerModel
 
         /// <summary>用来造"执行副本"的模型 id。</summary>
         public ModelId CardId = ModelId.none;
-
 
         public bool IsEmpty => CardId == ModelId.none;
 
@@ -82,11 +81,6 @@ public abstract class BeastCommandPower : CustomPowerModel
     /// 图标与描述就是设计稿里该野兽的条目。头顶的指令栏是另一套 UI，两者都要有。
     /// </summary>
     protected override bool IsVisibleInternal => true;
-
-    /// <summary>能力图标借原版「仆从」图标（没有自备美术）。</summary>
-    public override string? CustomPackedIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/minion_power.png");
-
-    public override string? CustomBigIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/minion_power.png");
 
     protected override object? InitInternalData() => new State();
 

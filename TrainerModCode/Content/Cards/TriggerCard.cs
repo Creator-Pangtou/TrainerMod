@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
@@ -42,7 +43,15 @@ public abstract class TriggerCard(int cost, CardType type, CardRarity rarity, Ta
                 ReleaseCommandSlot();
 
             if (!moved.success || Pile?.Type != PileType.Play) return;
-            await CardCmd.AutoPlay(context, this, target);
+            bool played = false;
+            void MarkPlayed() => played = true;
+            Played += MarkPlayed;
+            try { await CardCmd.AutoPlay(context, this, target); }
+            finally { Played -= MarkPlayed; }
+            // 被禁止打出的牌也会移堆，只有完成出牌才计入连环陷阱。
+            if (played && this is not ChainTrap && Owner.PlayerCombatState is { } state)
+                foreach (var chain in state.AllCards.OfType<ChainTrap>().ToList())
+                    await chain.CountTrigger(context);
         }
         finally
         {

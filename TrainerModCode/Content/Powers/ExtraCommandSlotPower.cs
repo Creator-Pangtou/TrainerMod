@@ -10,7 +10,7 @@ namespace TrainerMod.Content.Powers;
 /// 挂上它之后，<see cref="Monsters.BeastModel.CommandSlotCount"/> 会自动变大，
 /// 头顶的指令栏（每帧重算宽度与位置）与 store（执行入口对齐长度）都会自动跟上。
 /// </summary>
-public sealed class ExtraCommandSlotPower : CustomPowerModel
+public sealed class ExtraCommandSlotPower : TrainerPower
 {
     public override PowerType Type => PowerType.Buff;
 

@@ -23,6 +23,11 @@ internal static class AllowedToTargetCreaturePatch
     private static bool Prefix(Creature creature, ref bool __result)
     {
         var card = CommandTargeting.DraggedCard;
+        if (card is SpurBeast spur)
+        {
+            __result = spur.CanSpur(creature);
+            return false;
+        }
         if (card is BloodRite rite)
         {
             __result = rite.CanSelect(creature);

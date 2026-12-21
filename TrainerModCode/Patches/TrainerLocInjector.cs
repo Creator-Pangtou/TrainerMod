@@ -21,7 +21,7 @@ internal static class TrainerLocInjector
 {
     private static readonly string[] TableNames =
     [
-        "cards", "relics", "characters", "monsters", "powers", "card_keywords", "ancients",
+        "cards", "relics", "characters", "monsters", "powers", "card_keywords", "ancients", "rest_site_ui",
     ];
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LocTable, string> InjectedLanguage = new();
@@ -76,6 +76,11 @@ internal static class TrainerLocInjector
     {
         return tableName switch
         {
+            "rest_site_ui" => new Dictionary<string, string>
+            {
+                ["OPTION_TRAINER_LEGION.name"] = chinese ? "管理军团" : "Manage Legion",
+                ["OPTION_TRAINER_LEGION.description"] = chinese ? "选择1至3只野兽上阵。免费，可反复调整，不消耗休息机会。" : "Choose 1 to 3 beasts. Free and repeatable. Does not spend your rest action."
+            },
             "cards" => chinese ? TrainerStrings.CardsZhs : TrainerStrings.CardsEng,
             "relics" => chinese ? TrainerStrings.RelicsZhs : TrainerStrings.RelicsEng,
             "characters" => chinese ? TrainerStrings.CharactersZhs : TrainerStrings.CharactersEng,

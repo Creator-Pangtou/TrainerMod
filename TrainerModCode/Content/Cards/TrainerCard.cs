@@ -15,7 +15,7 @@ namespace TrainerMod.Content.Cards;
 public abstract class TrainerCard(int cost, CardType type, CardRarity rarity, TargetType target, bool showInCardLibrary = true)
     : CustomCardModel(cost, type, rarity, target, showInCardLibrary)
 {
-    protected abstract string FallbackPortraitPath { get; }
+    protected virtual string FallbackPortraitPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/defend_necrobinder.tres");
 
     public sealed override string PortraitPath
     {
@@ -36,7 +36,7 @@ public abstract class TrainerCard(int cost, CardType type, CardRarity rarity, Ta
     public sealed override string CustomPortraitPath => PortraitPath;
     public sealed override string BetaPortraitPath => PortraitPath;
 
-    // 亢奋也可以指定野兽，但不会进入指令栏。
+    // 鞭策也可以指定野兽，但不会进入指令栏。
     public virtual bool CanTargetOwnBeast => false;
 
     public static bool CanTargetBeasts([NotNullWhen(true)] CardModel? card)

@@ -8,7 +8,7 @@ namespace TrainerMod.Content;
 /// 卡面上**不是关键词**但需要 hover 说明的机制。
 ///
 /// 「指令」是 <c>CardKeyword</c>：带它的牌由 `CardModel.HoverTips` 自动挂提示，
-/// **只是在文字里提到它**的牌（飞鹰盘旋/亢奋/推进/全体进攻）必须自己加
+/// **只是在文字里提到它**的牌（观察局势、雷厉风行）必须自己加
 /// `HoverTipFactory.FromKeyword(TrainerKeywords.Command)`。
 ///
 /// 「唤醒」不是关键词（它是召唤规则，不需要印在卡面词条行），所以用这里的手写提示。
@@ -16,6 +16,11 @@ namespace TrainerMod.Content;
 /// </summary>
 public static class TrainerHoverTips
 {
+    public static IHoverTip Command => HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Command);
+    public static IHoverTip Beasts => new HoverTip(
+        new LocString("cards", TrainerStrings.Prefix + "BEASTS.title"),
+        new LocString("cards", TrainerStrings.Prefix + "BEASTS.description"), null);
+
     private static IHoverTip? _awaken;
     public static IHoverTip Act => new HoverTip(
         new LocString("cards", TrainerStrings.Prefix + "ACT.title"),

@@ -12,18 +12,18 @@ using TrainerMod.Systems;
 namespace TrainerMod.Content.Cards;
 
 /// <summary>
-/// 护主：0 费技能（指令）。驯兽师获得 3(5) 点格挡。
+/// 护主：1 费技能（指令）。驯兽师获得 4(6) 点格挡。
 ///
 /// `TargetType.AnyAlly` 是为了能拖到野兽身上交付；空放时补丁会把目标设成自己，
 /// 走"获得格挡"分支。
 /// </summary>
 public sealed class GuardMaster : TrainerCommandCard
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(3m, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(4m, ValueProp.Move)];
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/defend_necrobinder.tres");
 
-    public GuardMaster() : base(0, CardType.Skill, CardRarity.Uncommon, TargetType.AnyAlly) { }
+    public GuardMaster() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.AnyAlly) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {

@@ -58,7 +58,7 @@ public sealed class AmbushTrainer : TrainerCommandCard
         var combatState = beast.CombatState;
         if (combatState == null || !beast.IsAlive) return false;
 
-        var target = Owner.RunState.Rng.CombatTargets.NextItem(combatState.HittableEnemies.ToList());
+        var target = TrainerMod.Content.Powers.PursuitPower.Select(Owner);
         if (target == null) return false;
 
         for (int hit = 0; hit < DynamicVars["Hits"].IntValue && target.IsAlive && beast.IsAlive; hit++)

@@ -10,14 +10,10 @@ namespace TrainerMod.Content.Powers;
 /// 执行器在 <see cref="Systems.BeastCommands.ExecuteSlot"/> 里把次数算成
 /// 1 + 重放次数 + 亢奋层数。
 /// </summary>
-public sealed class FervorPower : CustomPowerModel
+public sealed class FervorPower : TrainerPower
 {
     public override PowerType Type => PowerType.Buff;
 
     public override PowerStackType StackType => PowerStackType.Counter;
 
-    /// <summary>能力图标借原版「仆从」图标（没有自备美术）。</summary>
-    public override string? CustomPackedIconPath => ImageHelper.GetImagePath("powers/minion_power.png");
-
-    public override string? CustomBigIconPath => ImageHelper.GetImagePath("powers/minion_power.png");
 }

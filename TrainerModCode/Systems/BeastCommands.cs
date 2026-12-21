@@ -34,6 +34,9 @@ namespace TrainerMod.Systems;
 /// </summary>
 public static class BeastCommands
 {
+    private sealed class DeliveryLedger { public int Round = -1; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, DeliveryLedger> Deliveries = new();
+
     /// <summary>取野兽身上的指令栏载体（没有就是 null）。</summary>
     public static BeastCommandPower? GetCommandPower(Creature? beast)
     {
@@ -107,7 +110,7 @@ public static class BeastCommands
     }
 
     /// <summary>
-    /// 交付（把指令牌拖给野兽）。在卡牌自己的 `OnPlay` 里调用，全程 await、无补间。
+    /// 交付（把指令牌拖给野兽）。手动施加时在扣费后、出牌结算前调用，全程 await、无补间。
     ///
     /// 栏位选择：先填空位；**全满时让玩家选要替换哪一条**（`CardSelectCmd` 走同步选择通道）。
     /// 不能用鼠标落点决定格位 —— `PlayCardAction` 只同步 `(卡, 目标生物)`，落点不传，
@@ -186,15 +189,21 @@ public static class BeastCommands
 
         //照搬原实现：牌先飞 0.85 秒，槽内容再切换（纯 UI 计时）。
         CommandSlotBar.DelayRefresh(beast, 0.85f);
+        var turn = owner.Creature.CombatState!.RoundNumber;
+        var ledger = Deliveries.GetOrCreateValue(owner.PlayerCombatState!);
+        if (ledger.Round == turn) return;
+        ledger.Round = turn;
+        if (owner.Creature.Powers.OfType<SwiftOrdersPower>().FirstOrDefault() is { } swift)
+            await ExecuteSlot(choiceContext, owner, beast, index, 0, swift.Amount);
     }
 
     /// <summary>
     /// 执行某个栏位的指令。返回是否真的执行了东西（栏位空则 false）。
     ///
-    /// 次数 = 1 + 重放次数 + 亢奋层数。执行的是**临时副本**，槽里的实体牌不动。
+    /// 按执行次数和重放次数结算，狐每战首次额外执行一次。执行的是**临时副本**，槽里的实体牌不动。
     /// 执行完按规则收尾：能力牌清槽且不进任何牌堆；带「消耗」的牌进消耗堆并清槽。
     /// </summary>
-    public static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast, int index, int depth)
+    public static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast, int index, int depth, int executions = 1)
     {
         var power = GetCommandPower(beast);
         var combatState = owner?.Creature?.CombatState;
@@ -206,7 +215,12 @@ public static class BeastCommands
         if (!IsOwnedBeast(beast, owner) || slot.LiveCard is not TrainerCommandCard live
             || live.Pile?.Type != CommandPile.CommandPileType) return false;
 
-        int repeats = 1 + live.GetEnchantedReplayCount() + (beast.Powers.OfType<FervorPower>().FirstOrDefault()?.Amount ?? 0);
+        int repeats = executions * (1 + live.GetEnchantedReplayCount());
+        if (power is FoxCommandPower { HasRepeated: false } fox)
+        {
+            fox.HasRepeated = true;
+            repeats++;
+        }
         bool isPowerCard = live.Type == CardType.Power;
         bool exhausts = live.Keywords.Contains(CardKeyword.Exhaust) || live.ExhaustOnNextPlay;
 
@@ -267,6 +281,9 @@ public static class BeastCommands
             if (depth > 0 && power.Peek(i)?.LiveCard is Advance) continue;
             await ExecuteSlot(context, owner, beast, i, depth);
         }
+        if (beast.Monster is not LionModel)
+            foreach (var lion in GetBeasts(owner).Where(c => c.Monster is LionModel))
+                await Act(context, owner, lion, depth);
     }
 
     /// <summary>把某格的指令牌送进消耗堆并清空该格（鹰执行完、带消耗的指令执行完）。</summary>

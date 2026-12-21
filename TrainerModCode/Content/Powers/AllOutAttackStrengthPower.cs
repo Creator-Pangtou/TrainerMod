@@ -25,6 +25,9 @@ namespace TrainerMod.Content.Powers;
 /// </summary>
 public sealed class AllOutAttackStrengthPower : CustomTemporaryPowerModel
 {
+    public override string CustomPackedIconPath => TrainerPowerIcons.Small;
+    public override string CustomBigIconPath => TrainerPowerIcons.Large;
+    public override string CustomBigBetaIconPath => TrainerPowerIcons.Large;
     protected override Func<PlayerChoiceContext, Creature, decimal, Creature?, CardModel?, bool, Task> ApplyPowerFunc =>
         async (ctx, creature, amount, applier, cardSource, silent) =>
             await PowerCmd.Apply<StrengthPower>(ctx, creature, amount, applier, cardSource, silent);
@@ -32,11 +35,6 @@ public sealed class AllOutAttackStrengthPower : CustomTemporaryPowerModel
     public override PowerModel InternallyAppliedPower => ModelDb.Power<StrengthPower>();
 
     public override AbstractModel OriginModel => ModelDb.Card<Cards.AllOutAttack>();
-
-    /// <summary>能力图标借原版力量（没有自备美术）。</summary>
-    public override string? CustomPackedIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/strength_power.png");
-
-    public override string? CustomBigIconPath => MegaCrit.Sts2.Core.Helpers.ImageHelper.GetImagePath("powers/strength_power.png");
 
     public override async Task AfterSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
     {

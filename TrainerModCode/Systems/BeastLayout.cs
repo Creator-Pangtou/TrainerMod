@@ -95,7 +95,17 @@ public static class BeastLayout
             if (ownerNode == null || !GodotObject.IsInstanceValid(ownerNode)) return;
 
             bool overheadSlot = ownerNode.GetNodeOrNull<Control>(PlayerSlotBarNodeName) != null;
-            Vector2 offset = OffsetFor(model.Anchor, overheadSlot);
+            // 按召唤顺序占用最近的空锚点，避免不同种类共享站位。
+            var free = new List<BeastAnchor> { BeastAnchor.Behind, BeastAnchor.Front, BeastAnchor.UpperLeft, BeastAnchor.Overhead };
+            var anchor = model.Anchor;
+            foreach (var pet in BeastCommands.GetBeasts(owner!))
+            {
+                var preferred = BeastCommands.AsBeast(pet)!.Anchor;
+                anchor = free.Contains(preferred) || free.Count == 0 ? preferred : free[0];
+                if (pet == beast) break;
+                free.Remove(anchor);
+            }
+            Vector2 offset = OffsetFor(anchor, overheadSlot);
 
             beastNode.Position = ownerNode.Position + offset;
 
