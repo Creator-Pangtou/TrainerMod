@@ -30,7 +30,7 @@ public abstract class TriggerCard(int cost, CardType type, CardRarity rarity, Ta
     // 只锁定当前实例。不同副本独立响应，避免同一张牌在移堆、出牌钩子中重入。
     private static readonly HashSet<CardModel> Resolving = new(ReferenceEqualityComparer.Instance);
 
-    protected async Task TriggerAsync(PlayerChoiceContext context, Creature? target = null)
+    internal async Task TriggerAsync(PlayerChoiceContext context, Creature? target = null)
     {
         if (Pile is not { } pile || pile.Type is PileType.Exhaust or PileType.Play or PileType.Deck) return;
         if (!Keywords.Contains(TrainerKeywords.Trigger) || !CombatManager.Instance.IsInProgress
@@ -49,6 +49,7 @@ public abstract class TriggerCard(int cost, CardType type, CardRarity rarity, Ta
             try { await CardCmd.AutoPlay(context, this, target); }
             finally { Played -= MarkPlayed; }
             // 被禁止打出的牌也会移堆，只有完成出牌才计入连环陷阱。
+            if (played) await InstinctEngine.Triggered(context,Owner);
             if (played && this is not ChainTrap && Owner.PlayerCombatState is { } state)
                 foreach (var chain in state.AllCards.OfType<ChainTrap>().ToList())
                     await chain.CountTrigger(context);

@@ -13,19 +13,11 @@ using TrainerMod.Systems;
 
 namespace TrainerMod.Content.Cards;
 
-/// <summary>
-/// 连爪。沿用原突袭的模型 ID 和卡图路径。
-///
-/// 两种用法：正常打出＝打指定敌人；交给野兽＝由野兽**随机**挑一个可击中的敌人执行。
-/// </summary>
-public sealed class AmbushTrainer : TrainerCommandCard
+public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, CardRarity.Basic, TargetType.AnyEnemy)
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars =>
-        [new DamageVar(3m, ValueProp.Move), new DynamicVar("Hits", 2m)];
-
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/unleash.tres");
-
-    public AmbushTrainer() : base(1, CardType.Attack, CardRarity.Basic, TargetType.AnyEnemy) { }
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+        [new DamageVar(3, ValueProp.Move), new DynamicVar("Hits", 2)];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
@@ -74,6 +66,6 @@ public sealed class AmbushTrainer : TrainerCommandCard
 
     protected override void OnUpgrade()
     {
-        DynamicVars["Hits"].UpgradeValueBy(1m);
+        DynamicVars["Hits"].UpgradeValueBy(1);
     }
 }

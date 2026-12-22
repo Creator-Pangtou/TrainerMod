@@ -12,7 +12,7 @@ namespace TrainerMod.Content.Powers;
 
 /// <summary>
 /// 野兽身上的"指令栏"载体。**每个被唤醒的野兽身上都会挂一个**，它同时承担三件事：
-///  1. 声明该野兽有几个指令栏位（读 <see cref="BeastModel.CommandSlotCount"/>，可以随 power 增长）；
+///  1. 记录单一指令、本能与行动门槛；
 ///  2. 保存栏位内容（`InternalData`，每只野兽各自一份）；
 ///  3. 野兽死亡时把栏位里的指令牌还回手牌。
 ///
@@ -86,8 +86,18 @@ public abstract class BeastCommandPower : TrainerPower
 
     private State S => GetInternalData<State>();
 
-    /// <summary>当前应有几个栏位（= 野兽基础栏位 + 扩栏 power）。</summary>
-    public int SlotCount => Owner?.Monster is BeastModel beast ? Math.Max(0, beast.CommandSlotCount) : 0;
+    public int SlotCount => 1;
+    public int Instinct { get; internal set; }
+    public int Threshold { get; internal set; } = 3;
+    internal bool TrySpend()
+    {
+        if (Instinct < Threshold) return false;
+        Instinct -= Threshold;
+        return true;
+    }
+
+    protected override System.Collections.Generic.IEnumerable<MegaCrit.Sts2.Core.HoverTips.IHoverTip> ExtraHoverTips =>
+        [TrainerHoverTips.Instinct, TrainerHoverTips.Act];
 
     public int Version => S.Version;
 

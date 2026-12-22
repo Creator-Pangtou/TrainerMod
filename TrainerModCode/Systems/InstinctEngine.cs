@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using BaseLib.Abstracts;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.ValueProps;
+using TrainerMod.Content.Monsters;
+using TrainerMod.Content.Powers;
+using TrainerMod.Systems;
+using System.Runtime.CompilerServices;
+using TrainerMod.Content.Cards;
+using TrainerMod.Content.Piles;
+using TrainerMod.UI;
+
+namespace TrainerMod.Systems;
+
+// 一次发放先写入所有点数。出队期间只入队，不嵌套执行指令。
+internal sealed class ActionQueue<T> where T : class
+{
+    private readonly Queue<T> pending = new();
+    private readonly HashSet<T> queued = new(ReferenceEqualityComparer.Instance);
+    private T? current;
+    public void Offer(T actor)
+    {
+        if (!ReferenceEquals(actor, current) && queued.Add(actor)) pending.Enqueue(actor);
+    }
+    public async Task Drain(Func<T,bool> ready, Func<T,Task<bool>> run)
+    {
+        if (current != null) return;
+        try
+        {
+            // 多张条件反射与兴奋可能无限互相触发。到上限只停止本轮结算，不清空本能。
+            int remaining = 128;
+            while (remaining > 0 && pending.TryDequeue(out var actor))
+            {
+                queued.Remove(actor);
+                if (!ready(actor)) continue;
+                remaining--;
+                current = actor;
+                bool ok = await run(actor);
+                current = null;
+                if (ok && ready(actor)) Offer(actor);
+            }
+        }
+        finally { current = null; pending.Clear(); queued.Clear(); }
+    }
+}
+
+internal static class InstinctEngine
+{
+    private sealed class CombatData
+    {
+        public int LastDelivery = -1;
+        public readonly ActionQueue<Creature> Queue = new();
+    }
+    private static readonly ConditionalWeakTable<object,CombatData> Data = new();
+    private static CombatData State(Player owner) => Data.GetOrCreateValue(owner.PlayerCombatState!);
+    public static int Amount<T>(Player player) where T : PowerModel =>
+        player.Creature.Powers.OfType<T>().Sum(p => p.Amount);
+
+    internal static int EndGain(BeastCommandPower power, int round) => power switch
+    {
+        WolfCommandPower => 3,
+        RatCommandPower => round,
+        TurtleCommandPower when round % 2 == 0 => 3,
+        PrimalFormPower => power.Amount,
+        _ => 0
+    };
+
+    public static Task Random(PlayerChoiceContext ctx, Player owner, int points)
+    {
+        var beasts = BeastCommands.GetBeasts(owner);
+        if (beasts.Count == 0 || points <= 0) return Task.CompletedTask;
+        var choice = owner.RunState.Rng.CombatTargets.NextItem(beasts);
+        return Grant(ctx, owner, c => c == choice ? points : 0);
+    }
+
+    private static bool Ready(Creature c) =>
+        c.IsAlive && !CombatManager.Instance.IsOverOrEnding &&
+        BeastCommands.GetCommandPower(c) is { } slot && slot.Instinct >= slot.Threshold &&
+        slot.Peek(0)?.LiveCard?.Pile?.Type == CommandPile.CommandPileType;
+
+    public static Task Grant(PlayerChoiceContext ctx, Player owner, Func<Creature,int> points)
+    {
+        if (owner.PlayerCombatState == null || owner.Creature.IsDead || CombatManager.Instance.IsOverOrEnding)
+            return Task.CompletedTask;
+        var q = State(owner).Queue;
+        foreach (var c in BeastCommands.GetBeasts(owner))
+        {
+            if (BeastCommands.GetCommandPower(c) is not { } power) continue;
+            int delta = points(c);
+            if (delta > 0)
+            {
+                power.Instinct += delta;
+                CommandSlotBar.UpdateMeter(c);
+            }
+            if (Ready(c)) q.Offer(c);
+        }
+        return q.Drain(Ready, beast => Act(ctx,owner,beast));
+    }
+
+    private static async Task<bool> Act(PlayerChoiceContext ctx, Player owner, Creature beast)
+    {
+        var power = BeastCommands.GetCommandPower(beast)!;
+        if (!power.TrySpend()) return false;
+        CommandSlotBar.UpdateMeter(beast);
+        if (!await BeastCommands.ExecuteSlot(ctx, owner, beast)) return false;
+        if (CombatManager.Instance.IsOverOrEnding || owner.PlayerCombatState == null) return true;
+        if (beast.IsAlive && beast.Monster is StitchedModel stitched) await stitched.ChangeCommand(owner);
+        if (beast.Monster is TurtleModel && owner.Creature.CombatState is { } combat)
+            foreach (var ally in combat.Allies.Where(a => a.IsAlive).ToList())
+                await PowerCmd.Apply<DexterityPower>(ctx, ally, 1, beast, null);
+        await Grant(ctx, owner, c => c != beast && c.Monster is LionModel ? 2 : 0);
+        foreach (var card in owner.PlayerCombatState.AllCards.OfType<ExcitementTrainer>().ToList())
+            await card.CountAction(ctx);
+        return true;
+    }
+
+    internal static int DeliveryGain(bool isTarget, bool replaced, int swift, MonsterModel? monster, int spent) =>
+        (isTarget ? swift + (replaced ? 1 : 0) : 0) +
+        (monster is FoxModel ? 2 : 0) + (monster is ElephantModel ? spent : 0);
+
+    internal static async Task Delivered(PlayerChoiceContext ctx, Player player, Creature beast, int spent, bool replaced)
+    {
+        if (player.PlayerCombatState == null || player.Creature.CombatState is not { } combat) return;
+        var state = State(player);
+        int swift = state.LastDelivery == combat.RoundNumber ? 0 : Amount<SwiftOrdersPower>(player);
+        state.LastDelivery = combat.RoundNumber;
+        int volley = Amount<StoneTossPower>(player);
+        if (volley > 0)
+            await CreatureCmd.Damage(ctx, combat.HittableEnemies.ToList(), volley, ValueProp.Unpowered, player.Creature, null, null);
+        await Grant(ctx, player, c => DeliveryGain(c == beast, replaced, swift, c.Monster, spent));
+    }
+
+    internal static int TriggerGain(BeastCommandPower? power, int selectedBonus) =>
+        (power is HawkCommandPower ? 3 : 0) + selectedBonus;
+
+    internal static Task Triggered(PlayerChoiceContext ctx, Player player)
+    {
+        int reflex = Amount<ReflexTrainerPower>(player);
+        var beasts = BeastCommands.GetBeasts(player);
+        var chosen = reflex > 0 && beasts.Count > 0 ? player.RunState.Rng.CombatTargets.NextItem(beasts) : null;
+        return Grant(ctx, player, c => TriggerGain(BeastCommands.GetCommandPower(c), c == chosen ? reflex : 0));
+    }
+
+    internal static async Task InitialCommand(PlayerChoiceContext ctx, Player owner, PrimalFormPower power)
+    {
+        var player = owner.Creature;
+        if (LegionEffects.RandomCommand(owner) is not { } card) return;
+        power.Set(0,new BeastCommandPower.Slot { LiveCard = card, CardId = card.Id });
+        // 自定义牌堆不依赖原版 IsCombatPile 白名单，保留生成记录和生成钩子。
+        var combat = player.CombatState!;
+        CombatManager.Instance.History.CardGenerated(combat, card, owner);
+        await CardPileCmd.Add(card, CommandPile.CommandPileType, CardPilePosition.Top, null, false);
+        if (card.Pile?.Type == CommandPile.CommandPileType)
+            await MegaCrit.Sts2.Core.Hooks.Hook.AfterCardGeneratedForCombat(combat, card, owner);
+        if (card.Pile?.Type != CommandPile.CommandPileType) power.Take(0);
+        CommandSlotBar.Refresh(player);
+        await Grant(ctx, owner, _ => 0);
+    }
+}

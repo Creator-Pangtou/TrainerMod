@@ -54,7 +54,7 @@ public partial class SlotBarKeeper : Node
             {
                 var creature = node?.Entity;
                 if (creature == null) continue;
-                if (BeastCommands.AsBeast(creature) == null) continue;
+                if (BeastCommands.GetCommandPower(creature) == null) continue;
 
 
                 //只在"完全没有挂件"时补建。

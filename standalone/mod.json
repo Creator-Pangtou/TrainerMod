@@ -2,8 +2,8 @@
   "id": "TrainerMod",
   "name": "驯兽师 Trainer",
   "author": "ModCraft",
-  "description": "新增角色「驯兽师」，唤醒野兽并交付指令。包含专属卡图、选人背景、角色图标及能量界面。",
-  "version": "0.1.0",
+  "description": "新增角色「驯兽师」，唤醒野兽并交付指令。包含 24 张专属卡图、选人背景、角色图标、能量界面及驯兽师与全部十只野兽的五套战斗动画。战后招募与休息处编队均可查看野兽动画、稀有度和特性。",
+  "version": "0.1.10",
   "has_dll": true,
   "has_pck": true,
   "dependencies": [

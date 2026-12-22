@@ -1,6 +1,10 @@
 extends SceneTree
 func _init():
     if not ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[0]): quit(1); return
+    for asset in ["wolf.atlas", "wolf.spine-json"]:
+        if not FileAccess.file_exists("res://TrainerMod/wolf/" + asset): quit(10); return
+    for image in ["wolf", "strike", "howl"]:
+        if not load("res://TrainerMod/wolf/images/" + image + ".png"): quit(11); return
     for entry in ["card_portraits/trainer/strike_trainer","card_portraits/trainer/defend_trainer","charui/trainer/big_energy","charui/trainer/text_energy","charui/trainer/energy_counter"]:
         var tex = load("res://TrainerMod/images/" + entry + ".png")
         if not tex or tex.get_width() <= 0: quit(2); return

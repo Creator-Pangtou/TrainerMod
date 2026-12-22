@@ -125,6 +125,7 @@ internal static class CommandSlotBar
             if (slots <= 0) return;
 
             Control widget = BuildWidget(beast, slots);
+            widget.Name = beast.IsPlayer ? BeastLayout.PlayerSlotBarNodeName : NodeName;
             beastNode.AddChild(widget);
             FlushPendingCards(widget);
 
@@ -338,6 +339,19 @@ internal static class CommandSlotBar
 
     // ───────────────────────── 构建挂件（原 BuildWidget） ─────────────────────────
 
+    public static void UpdateMeter(Creature beast)
+    {
+        if (Widgets.TryGetValue(beast, out var widget) && GodotObject.IsInstanceValid(widget)
+            && widget.GetNodeOrNull<Label>("Instinct") is { } label && BeastCommands.GetCommandPower(beast) is { } p)
+            SetMeter(label,p);
+    }
+
+    private static void SetMeter(Label label, BeastCommandPower power)
+    {
+        label.Text = $"{power.Instinct}/{power.Threshold}";
+        label.Modulate = power.Instinct >= power.Threshold ? new Color("ffd567") : new Color("a4f4ed");
+    }
+
     private static Control BuildWidget(Creature beast, int slots)
     {
         float rowWidth = RowWidth(slots);
@@ -392,6 +406,16 @@ internal static class CommandSlotBar
             NotifyTargeting(widget, hovered: false);
         };
 
+        if (power != null)
+        {
+            var meter = new Label { Name="Instinct", Position=new Vector2(-14,-29), Size=new Vector2(rowWidth+28,28),
+                HorizontalAlignment=HorizontalAlignment.Center, MouseFilter=Control.MouseFilterEnum.Ignore };
+            meter.AddThemeFontSizeOverride("font_size",20);
+            meter.AddThemeConstantOverride("outline_size",6);
+            meter.AddThemeColorOverride("font_outline_color",Colors.Black);
+            SetMeter(meter,power);
+            widget.AddChild(meter);
+        }
         return widget;
     }
 
@@ -594,6 +618,17 @@ internal static class CommandSlotBar
             null);
     }
 
+    // All-allies cards bypass NTargetManager. Only a deliberate drop on a command slot
+    // should replace their normal, target-free play with delivery.
+    internal static Creature? CommandDrop(Player owner)
+    {
+        foreach (var (beast, slot) in Widgets)
+            if (GodotObject.IsInstanceValid(slot) && slot.IsVisibleInTree() &&
+                slot.GetGlobalRect().HasPoint(slot.GetGlobalMousePosition()) &&
+                BeastCommands.IsOwnedBeast(beast, owner)) return beast;
+        return null;
+    }
+
     private static void NotifyTargeting(Control widget, bool hovered)
     {
         try
@@ -601,7 +636,13 @@ internal static class CommandSlotBar
             var manager = NTargetManager.Instance;
             if (manager == null) return;
 
-            bool dragging = manager.IsInSelection && TrainerCard.CanTargetBeasts(Patches.CommandTargeting.DraggedCard);
+            var card = Patches.CommandTargeting.DraggedCard;
+            if (card is AllOutAttack && Patches.CommandTargeting.IsMousePlay(card))
+            {
+                SetHighlight(widget, hovered && BeastCommands.IsOwnedBeast(GetBeastForWidget(widget), card.Owner));
+                return;
+            }
+            bool dragging = manager.IsInSelection && TrainerCard.CanTargetBeasts(card);
 
             SetHighlight(widget, hovered && dragging);
 

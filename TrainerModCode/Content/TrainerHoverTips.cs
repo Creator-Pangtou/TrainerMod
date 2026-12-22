@@ -16,6 +16,9 @@ namespace TrainerMod.Content;
 /// </summary>
 public static class TrainerHoverTips
 {
+    public static IHoverTip Instinct => new HoverTip(
+        new LocString("cards", TrainerStrings.Prefix + "INSTINCT.title"),
+        new LocString("cards", TrainerStrings.Prefix + "INSTINCT.description"), null);
     public static IHoverTip Command => HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Command);
     public static IHoverTip Beasts => new HoverTip(
         new LocString("cards", TrainerStrings.Prefix + "BEASTS.title"),

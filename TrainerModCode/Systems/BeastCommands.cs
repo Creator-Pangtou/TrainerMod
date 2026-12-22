@@ -34,9 +34,6 @@ namespace TrainerMod.Systems;
 /// </summary>
 public static class BeastCommands
 {
-    private sealed class DeliveryLedger { public int Round = -1; }
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, DeliveryLedger> Deliveries = new();
-
     /// <summary>取野兽身上的指令栏载体（没有就是 null）。</summary>
     public static BeastCommandPower? GetCommandPower(Creature? beast)
     {
@@ -52,7 +49,8 @@ public static class BeastCommands
     public static bool IsOwnedBeast(Creature? creature, Player? owner)
     {
         return creature != null && owner != null && creature.IsAlive
-            && AsBeast(creature) != null && creature.PetOwner == owner;
+            && ((AsBeast(creature) != null && creature.PetOwner == owner)
+                || (creature == owner.Creature && GetCommandPower(creature) is PrimalFormPower));
     }
 
     /// <summary>某位玩家场上所有活着的野兽（按 Allies 顺序，确定性）。</summary>
@@ -61,7 +59,7 @@ public static class BeastCommands
         var combatState = owner?.Creature?.CombatState;
         if (combatState == null) return Array.Empty<Creature>();
         return combatState.Allies
-            .Where(c => c != null && c.IsAlive && AsBeast(c) != null && c.PetOwner == owner)
+            .Where(c => IsOwnedBeast(c, owner)).OrderBy(c => c == owner!.Creature)
             .ToList();
     }
 
@@ -97,26 +95,8 @@ public static class BeastCommands
         return pet;
     }
 
-    /// <summary>最低位的空栏位；全满返回 -1。</summary>
-    private static int FindFreeSlot(BeastCommandPower power)
-    {
-        int n = power.SlotCount;
-        for (int i = 0; i < n; i++)
-        {
-            var slot = power.Peek(i);
-            if (slot == null || slot.IsEmpty) return i;
-        }
-        return -1;
-    }
-
-    /// <summary>
-    /// 交付（把指令牌拖给野兽）。手动施加时在扣费后、出牌结算前调用，全程 await、无补间。
-    ///
-    /// 栏位选择：先填空位；**全满时让玩家选要替换哪一条**（`CardSelectCmd` 走同步选择通道）。
-    /// 不能用鼠标落点决定格位 —— `PlayCardAction` 只同步 `(卡, 目标生物)`，落点不传，
-    /// 用落点会让另一台机器算出不同结果。
-    /// </summary>
-    public static async Task Deliver(PlayerChoiceContext choiceContext, Player owner, Creature beast, TrainerCommandCard card)
+    // 交付时始终替换唯一指令。
+    public static async Task Deliver(PlayerChoiceContext choiceContext, Player owner, Creature beast, TrainerCommandCard card, int spent = 0)
     {
         var power = GetCommandPower(beast);
         if (power == null || power.SlotCount <= 0)
@@ -127,38 +107,10 @@ public static class BeastCommands
 
         // 一张牌的交付只发生一次，重放留给野兽执行。
         if (card.Pile?.Type == CommandPile.CommandPileType) return;
-        int index = FindFreeSlot(power);
-
-        if (index < 0)
-        {
-            //只有**多栏位**（熊）才需要玩家挑一条替换；单栏位直接顶掉第 0 格。
-            if (power.SlotCount <= 1)
-            {
-                index = 0;
-            }
-            else
-            {
-                var options = new List<CardModel>();
-                for (int i = 0; i < power.SlotCount; i++)
-                {
-                    var s = power.Peek(i);
-                    if (s?.LiveCard != null) options.Add(s.LiveCard);
-                }
-
-                if (options.Count == 0) return;
-
-                //选牌走同步通道（`PlayerChoiceSynchronizer`），两端结果一致。
-                var prefs = new CardSelectorPrefs(
-                    new LocString("cards", TrainerStrings.Prefix + "DELIVER_REPLACE.prompt"), 1);
-
-                var chosen = await CardSelectCmd.FromSimpleGrid(choiceContext, options, owner, prefs);
-                CardModel? picked = chosen?.FirstOrDefault();
-                index = picked == null ? 0 : Math.Max(0, options.IndexOf(picked));
-            }
-        }
-
+        const int index = 0;
         // 旧指令回手（await，不用补间驱动逻辑）
         var old = power.Take(index);
+        bool replaced = old?.LiveCard?.Pile?.Type == CommandPile.CommandPileType;
         if (old?.LiveCard != null)
         {
             await CardPileCmd.Add(old.LiveCard, PileType.Hand, CardPilePosition.Top, null, false);
@@ -189,22 +141,12 @@ public static class BeastCommands
 
         //照搬原实现：牌先飞 0.85 秒，槽内容再切换（纯 UI 计时）。
         CommandSlotBar.DelayRefresh(beast, 0.85f);
-        var turn = owner.Creature.CombatState!.RoundNumber;
-        var ledger = Deliveries.GetOrCreateValue(owner.PlayerCombatState!);
-        if (ledger.Round == turn) return;
-        ledger.Round = turn;
-        if (owner.Creature.Powers.OfType<SwiftOrdersPower>().FirstOrDefault() is { } swift)
-            await ExecuteSlot(choiceContext, owner, beast, index, 0, swift.Amount);
+        await InstinctEngine.Delivered(choiceContext, owner, beast, spent, replaced);
     }
 
-    /// <summary>
-    /// 执行某个栏位的指令。返回是否真的执行了东西（栏位空则 false）。
-    ///
-    /// 按执行次数和重放次数结算，狐每战首次额外执行一次。执行的是**临时副本**，槽里的实体牌不动。
-    /// 执行完按规则收尾：能力牌清槽且不进任何牌堆；带「消耗」的牌进消耗堆并清槽。
-    /// </summary>
-    public static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast, int index, int depth, int executions = 1)
+    internal static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast)
     {
+        const int index = 0;
         var power = GetCommandPower(beast);
         var combatState = owner?.Creature?.CombatState;
         if (owner == null || power == null || combatState == null) return false;
@@ -215,16 +157,34 @@ public static class BeastCommands
         if (!IsOwnedBeast(beast, owner) || slot.LiveCard is not TrainerCommandCard live
             || live.Pile?.Type != CommandPile.CommandPileType) return false;
 
-        int repeats = executions * (1 + live.GetEnchantedReplayCount());
-        if (power is FoxCommandPower { HasRepeated: false } fox)
-        {
-            fox.HasRepeated = true;
-            repeats++;
-        }
+        int repeats = 1 + live.GetEnchantedReplayCount();
         bool isPowerCard = live.Type == CardType.Power;
         bool exhausts = live.Keywords.Contains(CardKeyword.Exhaust) || live.ExhaustOnNextPlay;
 
-        await CreatureCmd.TriggerAnim(beast, "Attack", 0.2f);
+        // One cue per command, including multi-hit cards. Delivery alone never triggers it.
+#if TRAINER_115
+        (float attack, float spell) = beast.Monster switch
+        {
+            WolfModel or HawkModel or StitchedModel or RabbitModel => (.43f, .55f),
+            FoxModel => (.41f, .52f),
+            LionModel => (.48f, .56f),
+            ElephantModel => (.52f, .65f),
+            BearModel => (.47f, .58f),
+            RatModel => (.43f, .53f),
+            TurtleModel => (.56f, .73f),
+            _ => (.2f, 0f)
+        };
+        bool isSpell = spell > 0 && live.Type is CardType.Skill or CardType.Power;
+        await CreatureCmd.TriggerAnim(beast, isSpell ? "Cast" : "Attack", isSpell ? spell : attack);
+#else
+        if (beast.Monster is WolfModel)
+        {
+            bool cast = live.Type is CardType.Skill or CardType.Power;
+            await CreatureCmd.TriggerAnim(beast, cast ? "Cast" : "Attack", cast ? 0.55f : 0.43f);
+        }
+        else
+            await CreatureCmd.TriggerAnim(beast, "Attack", 0.2f);
+#endif
         for (int r = 0; r < repeats; r++)
         {
             // 期间触发牌可能离槽，或野兽死亡。不能执行或移走后来替换的新指令。
@@ -234,7 +194,7 @@ public static class BeastCommands
             try
             {
                 if (combatState.CloneCard(live) is not TrainerCommandCard command) return false;
-                if (!await command.ExecuteAsBeast(choiceContext, beast, depth)) return false;
+                if (!await command.ExecuteAsBeast(choiceContext, beast, 0)) return false;
             }
             catch (Exception e)
             {
@@ -260,33 +220,6 @@ public static class BeastCommands
         return true;
     }
 
-    /// <summary>所有己方野兽各执行一次指令（推进）。<paramref name="depth"/> 用于防递归。</summary>
-    public static async Task ExecuteAll(PlayerChoiceContext choiceContext, Player owner, int depth)
-    {
-        if (owner == null) return;
-        foreach (var beast in GetBeasts(owner).ToList())
-        {
-            await Act(choiceContext, owner, beast, depth);
-        }
-    }
-
-    public static async Task Act(PlayerChoiceContext context, Player owner, Creature beast, int depth = 0)
-    {
-        var power = GetCommandPower(beast);
-        if (power == null) return;
-        int slots = power.SlotCount;
-        for (int i = 0; i < slots && beast.IsAlive; i++)
-        {
-            // 推进跳过整张牌，不能消耗鹰栏中被跳过的推进。
-            if (depth > 0 && power.Peek(i)?.LiveCard is Advance) continue;
-            await ExecuteSlot(context, owner, beast, i, depth);
-        }
-        if (beast.Monster is not LionModel)
-            foreach (var lion in GetBeasts(owner).Where(c => c.Monster is LionModel))
-                await Act(context, owner, lion, depth);
-    }
-
-    /// <summary>把某格的指令牌送进消耗堆并清空该格（鹰执行完、带消耗的指令执行完）。</summary>
     public static async Task ConsumeSlot(PlayerChoiceContext choiceContext, Creature beast, int index)
     {
         var power = GetCommandPower(beast);

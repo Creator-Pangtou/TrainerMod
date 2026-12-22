@@ -10,20 +10,11 @@ using TrainerMod.Content.Powers;
 
 namespace TrainerMod.Content.Monsters;
 
-/// <summary>野兽的固定站位。作者指定：狼在角色身后、熊在身前、鹰在左上方。</summary>
+/// <summary>地面野兽按召唤顺序填空，飞行野兽使用独立的空中站位。</summary>
 public enum BeastAnchor
 {
-    /// <summary>角色身后（左）。</summary>
-    Behind,
-
-    /// <summary>角色身前（右，靠敌人一侧）。</summary>
-    Front,
-
-    /// <summary>角色左上方（抬高，避开身子）。</summary>
-    UpperLeft,
-
-    /// <summary>正上方 —— **预留给"角色自己也有指令槽"**，本轮没有使用者。</summary>
-    Overhead,
+    Ground,
+    Overhead = 3,
 }
 
 /// <summary>
@@ -39,11 +30,9 @@ public enum BeastAnchor
 /// ## 站位
 /// 见 <see cref="BeastAnchor"/> 与 <c>BeastLayout</c>：固定锚点，不参与原版的宠物自动摆位。
 /// </summary>
-public abstract class BeastModel(int hp, int baseSlotCount, BeastAnchor anchor) : CustomPetModel(true)
+public abstract class BeastModel(int hp, BeastAnchor anchor) : CustomPetModel(true)
 {
     private readonly int _hp = hp;
-    private readonly int _baseSlotCount = baseSlotCount;
-
     public override int MinInitialHp => _hp;
 
     public override int MaxInitialHp => _hp;
@@ -52,24 +41,9 @@ public abstract class BeastModel(int hp, int baseSlotCount, BeastAnchor anchor) 
 
     public override bool HasDeathSfx => false;
 
-    /// <summary>本类自带的栏位数（不含扩充）。</summary>
-    public int BaseSlotCount => _baseSlotCount;
+    public int CommandSlotCount => 1;
 
-    /// <summary>
-    /// 当前栏位数 = 基础值 + 身上「扩充指令栏」类 power 的层数。
-    /// **动态值**：以后加"增加指令栏"的卡时，只要挂一个 `ExtraCommandSlotPower` 即可，
-    /// 头顶 UI 与 store 都会自动跟上（UI 每帧比对栏位数）。
-    /// </summary>
-    public virtual int CommandSlotCount
-    {
-        get
-        {
-            int extra = Creature?.Powers.OfType<ExtraCommandSlotPower>().Sum(p => p.Amount) ?? 0;
-            return Math.Max(0, _baseSlotCount + extra);
-        }
-    }
-
-    /// <summary>固定站位锚点。</summary>
+    /// <summary>站位类别。</summary>
     public BeastAnchor Anchor => anchor;
 
     /// <summary>视觉缩放（借来的原版模型大小不一，用它调到合适体量）。</summary>

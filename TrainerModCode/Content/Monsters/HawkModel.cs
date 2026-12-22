@@ -26,7 +26,7 @@ namespace TrainerMod.Content.Monsters;
 /// </summary>
 public sealed class HawkModel : BeastModel
 {
-    public HawkModel() : base(hp: 15, baseSlotCount: 1, anchor: BeastAnchor.UpperLeft) { }
+    public HawkModel() : base(hp: 15, anchor: BeastAnchor.Overhead) { }
 
     /// <summary>借原版小鸟 `byrdpip`（会跟随玩家的飞行单位）。</summary>
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/byrdpip");
@@ -34,17 +34,18 @@ public sealed class HawkModel : BeastModel
     public override float VisualScale => 0.9f;
 
     /// <summary>借来的脊柱动画名不确定，先全部指到 idle，换真美术时再补 attack/cast 名。</summary>
+#if TRAINER_115
+    public override MegaCrit.Sts2.Core.Nodes.Combat.NCreatureVisuals? CreateCustomVisuals()
+        => TrainerMod.UI.CombatVisuals.Create("hawk", .171f, 247, 155);
+#endif
+
     public override CreatureAnimator? SetupCustomAnimationStates(MegaSprite controller)
-        => SetupAnimationState(controller, "idle_loop");
-
-    public override async Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
     {
-        if (Creature == null || side != CombatSide.Player) return;
-        var owner = Creature.PetOwner;
-        if (owner == null || participants == null || !participants.Contains(owner.Creature)) return;
-
-        // 重放与消耗属于栏位，回合结束和「推进」使用同一执行路径。
-        await BeastCommands.Act(choiceContext, owner, Creature);
+#if TRAINER_115
+        if (controller.HasAnimation("death") && controller.HasAnimation("idle_loop"))
+            return SetupAnimationState(controller, "idle_loop", "death", false, "hurt", false, "attack", false, "cast", false);
+#endif
+        return SetupAnimationState(controller, "idle_loop");
     }
 
     public override PowerModel CreateCommandPower() => ModelDb.Power<HawkCommandPower>().ToMutable();

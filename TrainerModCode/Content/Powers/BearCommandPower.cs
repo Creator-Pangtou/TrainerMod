@@ -14,7 +14,7 @@ public sealed class BearCommandPower : BeastCommandPower
     {
         //只接管"打在我家主人的**攻击**伤害"，其余（DoT、自伤、非攻击）原样走。
         if (target != Owner?.PetOwner?.Creature) return target;
-        if (Owner.IsDead) return target;
+        if (Owner.IsDead || System.Linq.Enumerable.Any(target.Powers, p => p is FallBackTrainerPower { Guard.IsAlive: true })) return target;
         if (!props.IsPoweredAttack()) return target;
 
         return Owner;

@@ -32,7 +32,7 @@ public sealed class AllOutAttack : TrainerCommandCard
         new EnergyVar(1),
     ];
 
-    public AllOutAttack() : base(1, CardType.Skill, CardRarity.Rare, TargetType.AnyAlly) { }
+    public AllOutAttack() : base(1, CardType.Skill, CardRarity.Rare, TargetType.AllAllies) { }
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/legion_of_bone.tres");
 

@@ -26,30 +26,37 @@ using TrainerMod.UI;
 
 namespace TrainerMod.Content.Monsters;
 
-public abstract class LegionBeast(int hp, float size) : BeastModel(hp, 1, BeastAnchor.Behind)
+public abstract class LegionBeast(int hp, float size, BeastAnchor anchor = BeastAnchor.Ground) : BeastModel(hp, anchor)
 {
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/osty");
     public override float VisualScale => size;
-    public override CreatureAnimator? SetupCustomAnimationStates(MegaSprite controller)
-        => SetupAnimationState(controller, "idle_loop", "die", false, "hurt", false, "attack", false, "cast", false);
-
-    public override async Task BeforeSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
+#if TRAINER_115
+    public override MegaCrit.Sts2.Core.Nodes.Combat.NCreatureVisuals? CreateCustomVisuals() => this switch
     {
-        if (this is RatModel or LionModel || side != CombatSide.Player || Creature?.PetOwner is not { } player ||
-            !Creature.IsAlive || !participants.Contains(player.Creature)) return;
-        if (this is TurtleModel && BeastCommands.GetCommandPower(Creature)?.Peek(0)?.LiveCard == null)
-            await CreatureCmd.GainBlock(player.Creature, 3, ValueProp.Unpowered, null);
-        await BeastCommands.Act(ctx, player, Creature);
+        StitchedModel => CombatVisuals.Create("stitched", .119f, 180, 164),
+        RabbitModel => CombatVisuals.Create("rabbit", .192f, 153, 105),
+        FoxModel => CombatVisuals.Create("fox", .174f, 298, 144),
+        LionModel => CombatVisuals.Create("lion", .154f, 196, 153),
+        ElephantModel => CombatVisuals.Create("elephant", .129f, 284, 188),
+        RatModel => CombatVisuals.Create("rat", .172f, 236, 123),
+        TurtleModel => CombatVisuals.Create("turtle", .175f, 246, 157),
+        _ => null
+    };
+#endif
+    public override CreatureAnimator? SetupCustomAnimationStates(MegaSprite controller)
+    {
+        string dead = "die";
+#if TRAINER_115
+        if (controller.HasAnimation("idle_loop") && controller.HasAnimation("death")) dead = "death";
+#endif
+        return SetupAnimationState(controller, "idle_loop", dead, false, "hurt", false, "attack", false, "cast", false);
     }
+
 }
 
-public sealed class RatModel() : LegionBeast(6, 0.52f)
+public sealed class RatModel() : LegionBeast(10, 0.52f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<RatCommandPower>().ToMutable();
-    public override async Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player)
-    {
-        if (IsOwnedBy(player)) await BeastCommands.Act(ctx, player, Creature);
-    }
 }
 
 public sealed class TurtleModel() : LegionBeast(16, 0.8f)
@@ -61,14 +68,12 @@ public sealed class TurtleModel() : LegionBeast(16, 0.8f)
 public sealed class RabbitModel() : LegionBeast(8, 0.62f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<RabbitCommandPower>().ToMutable();
-    public override decimal ModifyHandDraw(Player player, decimal count) =>
-        IsOwnedBy(player) && Creature.CombatState?.RoundNumber == 1 ? count + 1 : count;
 }
 
-public sealed class StitchedModel() : LegionBeast(15, 0.93f)
+public sealed class StitchedModel() : LegionBeast(15, 0.93f, BeastAnchor.Overhead)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<StitchedCommandPower>().ToMutable();
-    public override async Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player)
+    internal async Task ChangeCommand(Player player)
     {
         if (!IsOwnedBy(player) || BeastCommands.GetCommandPower(Creature) is not { } power) return;
         for (int i = 0; i < power.SlotCount; i++)
@@ -97,12 +102,8 @@ public sealed class LionModel() : LegionBeast(20, 1.12f)
 
 }
 
-public sealed class ElephantModel() : LegionBeast(32, 1.25f)
+public sealed class ElephantModel() : LegionBeast(30, 1.25f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<ElephantCommandPower>().ToMutable();
-    public override async Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player)
-    {
-        if (IsOwnedBy(player) && Creature.CombatState?.RoundNumber == 1)
-            await CreatureCmd.GainBlock(player.Creature, 12, ValueProp.Unpowered, null);
-    }
+
 }

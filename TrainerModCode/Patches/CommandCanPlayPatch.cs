@@ -9,7 +9,7 @@ namespace TrainerMod.Patches;
 
 /// <summary>
 /// 单机下 `TargetType.AnyAlly` 的牌会被判 `NoLivingAllies`（存活玩家只有自己）→ 永远打不出去。
-/// 指令牌里的护主/兽性/全体进攻/推进都是 `AnyAlly`（这样才拖得到野兽身上），
+/// 指令牌里的护主/兽性都是 `AnyAlly`（这样才拖得到野兽身上），
 /// 所以要替它们把这一个理由位清掉。
 ///
 /// ⚠️ 只清 `NoLivingAllies` 这一位，其余不可打出的理由（没能量、被钩子禁、Unplayable）原样保留。

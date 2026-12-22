@@ -165,6 +165,12 @@ public sealed class ReserveFood() : TriggerCard(1, CardType.Skill, CardRarity.Un
 public sealed class ChainTrap() : TriggerCard(1, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy)
 {
     private int count;
+    public override void ModifyShuffleOrder(Player player, List<CardModel> cards, bool isInitialShuffle)
+    {
+        if (!isInitialShuffle && player == Owner && Pile?.Type == PileType.Discard)
+            cards.Remove(this);
+    }
+
     internal Task CountTrigger(PlayerChoiceContext ctx) => ++count % 2 == 0 ? TriggerAsync(ctx) : Task.CompletedTask;
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(4, ValueProp.Move), new BlockVar(4, ValueProp.Move)];
     protected override void OnUpgrade()

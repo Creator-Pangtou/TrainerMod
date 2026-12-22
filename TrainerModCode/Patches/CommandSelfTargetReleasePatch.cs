@@ -11,7 +11,7 @@ using TrainerMod.Keywords;
 namespace TrainerMod.Patches;
 
 /// <summary>
-/// `AnyAlly` 的指令牌（护主/兽性/全体进攻/推进）允许**空放**：松开鼠标时如果没有悬停在任何目标上，
+/// `AnyAlly` 的指令牌（护主/兽性）允许**空放**：松开鼠标时如果没有悬停在任何目标上，
 /// 就把目标强制设成自己，然后照常结束选目标。
 ///
 /// 为什么必须补：`PlayCardAction` 对 `AnyAlly` 要求必须有 targetId，没有就直接取消出牌；

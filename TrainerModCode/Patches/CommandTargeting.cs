@@ -10,6 +10,10 @@ internal static class CommandTargeting
 {
     private static readonly FieldInfo? CurrentPlay = AccessTools.Field(typeof(NPlayerHand), "_currentCardPlay");
 
+    internal static bool IsMousePlay(CardModel card) =>
+        NPlayerHand.Instance is { InCardPlay: true } hand &&
+        CurrentPlay?.GetValue(hand) is NMouseCardPlay play && play.Holder?.CardModel == card;
+
     public static CardModel? DraggedCard
     {
         get

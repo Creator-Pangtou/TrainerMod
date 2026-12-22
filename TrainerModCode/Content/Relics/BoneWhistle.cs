@@ -33,7 +33,7 @@ using TrainerMod.Localization;
 namespace TrainerMod.Content.Relics;
 
 [Pool(typeof(TrainerRelicPool))]
-public sealed class BoneWhistle : CustomRelicModel
+public sealed partial class BoneWhistle : CustomRelicModel
 {
     public override RelicRarity Rarity => RelicRarity.Starter;
     public override bool SpawnsPets => true;

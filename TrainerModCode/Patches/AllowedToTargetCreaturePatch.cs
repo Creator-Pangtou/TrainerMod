@@ -23,6 +23,11 @@ internal static class AllowedToTargetCreaturePatch
     private static bool Prefix(Creature creature, ref bool __result)
     {
         var card = CommandTargeting.DraggedCard;
+        if (card is ChooseBeast select)
+        {
+            __result = select.Valid(creature);
+            return false;
+        }
         if (card is SpurBeast spur)
         {
             __result = spur.CanSpur(creature);
@@ -37,7 +42,7 @@ internal static class AllowedToTargetCreaturePatch
 
         if (creature == card.Owner.Creature)
         {
-            __result = card.TargetType == TargetType.AnyAlly && TrainerMod.Keywords.TrainerKeywords.IsCommand(card) && creature.IsAlive;
+            __result = TrainerMod.Keywords.TrainerKeywords.IsCommand(card) && creature.IsAlive && (card.TargetType == TargetType.AnyAlly || BeastCommands.IsOwnedBeast(creature, card.Owner));
             return false;
         }
 

@@ -17,29 +17,26 @@ namespace TrainerMod.Content.Monsters;
 /// <summary>
 /// 狼：20 血，1 个指令栏位，**每回合结束时**执行一次指令。
 ///
-/// 视觉借原版奥斯提（`creature_visuals/osty`）—— 它是唯一"跟随玩家的四足伙伴"，
-/// 动画名也齐全（idle_loop / attack / cast / hurt / die / dead_loop）。
+/// 独立版使用狼的 Spine 骨架，保留奥斯提场景作为缺资源时的后备。
 /// </summary>
 public sealed class WolfModel : BeastModel
 {
-    public WolfModel() : base(hp: 20, baseSlotCount: 1, anchor: BeastAnchor.Behind) { }
+    public WolfModel() : base(hp: 20, anchor: BeastAnchor.Ground) { }
 
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/osty");
 
-    /// <summary>奥斯提比人矮一头，放大一点更像一条狼。</summary>
-    public override float VisualScale => 1.0f;
+#if TRAINER_115
+    public override MegaCrit.Sts2.Core.Nodes.Combat.NCreatureVisuals? CreateCustomVisuals()
+        => TrainerMod.UI.CombatVisuals.Create("wolf", 0.175f, 237, 144);
+#endif
 
     public override CreatureAnimator? SetupCustomAnimationStates(MegaSprite controller)
-        => SetupAnimationState(controller, "idle_loop", "die", false, "hurt", false, "attack", false, "cast", false);
-
-    public override async Task BeforeSideTurnEnd(PlayerChoiceContext choiceContext, CombatSide side, IEnumerable<Creature> participants)
     {
-        if (Creature == null || side != CombatSide.Player) return;
-        var owner = Creature.PetOwner;
-        if (owner == null || participants == null || !participants.Contains(owner.Creature)) return;
-
-        // 在弃牌前结算。
-        await BeastCommands.Act(choiceContext, owner, Creature);
+#if TRAINER_115
+        if (controller.HasAnimation("death") && controller.HasAnimation("idle_loop"))
+            return SetupAnimationState(controller, "idle_loop", "death", false, "hurt", false, "attack", false, "cast", false);
+#endif
+        return SetupAnimationState(controller, "idle_loop", "die", false, "hurt", false, "attack", false, "cast", false);
     }
 
     public override PowerModel CreateCommandPower() => ModelDb.Power<WolfCommandPower>().ToMutable();

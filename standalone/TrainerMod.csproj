@@ -5,9 +5,10 @@
     <Nullable>enable</Nullable>
     <DefineConstants>$(DefineConstants);TRAINER_INTEGRATED;TRAINER_115</DefineConstants>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>0.1.0</Version>
+    <Version>0.1.10</Version>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LegionCheck" />
     <Compile Include="../TrainerModCode/**/*.cs" />
     <Reference Include="sts2" HintPath="$(GameData)/sts2.dll" Private="false" />
     <Reference Include="GodotSharp" HintPath="$(GameData)/GodotSharp.dll" Private="false" />

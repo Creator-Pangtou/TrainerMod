@@ -35,7 +35,7 @@ public sealed class PursuitPower : LegionPower
     public override PowerInstanceType InstanceType => PowerInstanceType.InstancedPerApplier;
     public override decimal ModifyDamageMultiplicative(Creature? target, decimal amount, ValueProp props,
         Creature? dealer, CardModel? cardSource, CardPlay? cardPlay) =>
-        target == Owner && dealer?.Monster is BeastModel && Applier != null && dealer.PetOwner?.Creature == Applier
+        target == Owner && Applier?.Player is { } player && BeastCommands.IsOwnedBeast(dealer,player)
             && props.IsPoweredAttack() ? 1.5m : 1m;
     public override async Task AfterSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
     {
@@ -75,7 +75,7 @@ public sealed class ForelimbPower : LegionPower
 }
 
 public sealed class SwiftOrdersPower : LegionPower {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command,TrainerHoverTips.Instinct];
  }
 
 public sealed class BloodthirstTrainerPower : LegionPower

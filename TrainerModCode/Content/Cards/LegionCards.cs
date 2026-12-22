@@ -63,7 +63,7 @@ public sealed class SelfBind() : TrainerCard(1, CardType.Skill, CardRarity.Commo
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<TangledPower>()];
 
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(11, ValueProp.Move)];
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(4);
+    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(3);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
@@ -101,16 +101,21 @@ public sealed class Pursuit() : TrainerCard(1, CardType.Skill, CardRarity.Uncomm
     }
 }
 
-public sealed class SurveyField() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
+public sealed class SurveyField() : TriggerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command];
 
-    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
-    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
+    public override Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player)
+    {
+        if (player != Owner) return Task.CompletedTask;
+        return BeastCommands.GetBeasts(player).Any(c => BeastCommands.GetCommandPower(c) is { } slot && slot.Peek(0)?.LiveCard == null)
+            ? TriggerAsync(ctx) : Task.CompletedTask;
+    }
+
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (LegionEffects.RandomCommand(Owner) is not { } card) return;
-        card.SetToFreeThisTurn();
+        if (IsUpgraded) CardCmd.Upgrade(card);
         await CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, Owner);
     }
 }
@@ -120,7 +125,7 @@ public sealed class SpurBeast() : TrainerCard(1, CardType.Skill, CardRarity.Unco
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, HoverTipFactory.FromPower<DexterityPower>()];
 
     public override bool CanTargetOwnBeast => true;
-    internal bool CanSpur(Creature? target) => target is { IsAlive: true, Monster: BeastModel }
+    internal bool CanSpur(Creature? target) => target is { IsAlive: true } && (target.Monster is BeastModel || BeastCommands.GetCommandPower(target) is PrimalFormPower)
         && target.Side == Owner.Creature.Side && target.CombatState == Owner.Creature.CombatState;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<DexterityPower>(2)];
@@ -159,11 +164,9 @@ public sealed class ForelimbTraining() : TrainerCard(1, CardType.Power, CardRari
 
 public sealed class SwiftOrders() : TrainerCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command, TrainerHoverTips.Beasts];
-
-    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
-    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<SwiftOrdersPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command, TrainerHoverTips.Instinct];
+        protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
+        await PowerCmd.Apply<SwiftOrdersPower>(ctx, Owner.Creature, IsUpgraded ? 4 : 3, Owner.Creature, this);
 }
 
 public sealed class BloodthirstTrainer() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)

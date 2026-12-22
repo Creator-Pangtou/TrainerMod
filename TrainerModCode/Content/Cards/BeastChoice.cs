@@ -30,8 +30,9 @@ public abstract class BeastChoice(int index) : TrainerCard(0, CardType.Skill, Ca
         get
         {
             yield return TrainerHoverTips.Command;
+            yield return TrainerHoverTips.Instinct;
             yield return TrainerHoverTips.Act;
-            if (this is ElephantChoice or TurtleChoice) yield return HoverTipFactory.Static(StaticHoverTip.Block);
+            if (this is TurtleChoice) yield return HoverTipFactory.FromPower<DexterityPower>();
             if (this is StitchedChoice) yield return HoverTipFactory.Static(StaticHoverTip.Transform);
             if (this is BearChoice) yield return HoverTipFactory.FromPower<DieForYouPower>();
             if (this is HawkChoice)

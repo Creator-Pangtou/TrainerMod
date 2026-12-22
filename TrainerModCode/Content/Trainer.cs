@@ -88,7 +88,25 @@ public sealed class Trainer : PlaceholderCharacterModel
 
     public override float AttackAnimDelay => 0.15f;
 
+#if TRAINER_115
+    public override float CastAnimDelay => .65f;
+    public override float DeathAnimTime => 2.04f;
+    public override MegaCrit.Sts2.Core.Nodes.Combat.NCreatureVisuals? CreateCustomVisuals()
+        // Idle helm pivot is 930 source units above ground. Match the standing heroes'
+        // head level (~225), with the feet lifted independently of the health bar.
+        => TrainerMod.UI.CombatVisuals.Create("trainer", .235f, 218, 278, offsetY: -5);
+    public override MegaCrit.Sts2.Core.Animation.CreatureAnimator? SetupCustomAnimationStates(
+        MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaSprite controller)
+    {
+        if (!controller.HasAnimation("death")) return null;
+        var animator = SetupAnimationState(controller, "idle_loop", "death", false, "hurt", false, "attack", false, "cast", false);
+        animator.AddAnyState("PowerUp", new MegaCrit.Sts2.Core.Animation.AnimState("cast")
+            { NextState = new MegaCrit.Sts2.Core.Animation.AnimState("idle_loop", true) });
+        return animator;
+    }
+#else
     public override float CastAnimDelay => 0.4f;
+#endif
 
     public override Color EnergyLabelOutlineColor => new("492918FF");
 
