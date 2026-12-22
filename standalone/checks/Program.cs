@@ -56,6 +56,13 @@ Check(BeastLayout.GroundOffset(secondRow, new[]{"rat"}, "rat")?.X == -318 && row
 Console.WriteLine("PASS: ground order, vacancies and independent owners");
 var cards=types.Where(t=>typeof(TrainerCard).IsAssignableFrom(t)&&!t.IsAbstract).ToArray();
 string[] recruitIds = ["wolf","rat","turtle","rabbit","hawk","stitched","fox","bear","lion","elephant"];
+foreach (var loc in new[] { TrainerStrings.CardsZhs, TrainerStrings.CardsEng })
+foreach (var (key, text) in loc.Where(pair => pair.Key.EndsWith(".description")))
+{
+    Check(!System.Text.RegularExpressions.Regex.IsMatch(text, @"。(?!\n|$)|\. +|\n\n|\n\z"),
+        $"Check sentence breaks: {key}");
+}
+Console.WriteLine("PASS: bilingual card description line breaks");
 foreach(var loc in new[]{TrainerStrings.CardsZhs,TrainerStrings.CardsEng})
     foreach(var ui in new[]{"RECRUIT.prompt", "TEAM.prompt", "TEAM.active"})
         Check(!string.IsNullOrWhiteSpace(loc[TrainerStrings.Prefix+ui]),ui);
@@ -271,10 +278,28 @@ wolfSlot.Instinct++;
 Check(!wolfSlot.TrySpend(),"default threshold");
 wolfSlot.Threshold=2;
 Check(wolfSlot.TrySpend() && wolfSlot.Instinct==0,"special training");
+var checkPlay = TrainerMod.Patches.CommandCanPlayPatch.TargetMethod();
+var simulateBlock = AccessTools.Method(typeof(OfflineRestriction), nameof(OfflineRestriction.Block));
+harmony.Patch(checkPlay, prefix: new HarmonyMethod(simulateBlock));
+var blockedGuard = ModelDb.Card<GuardMaster>().ToMutable();
+blockedGuard.Owner = owner;
+Check(!blockedGuard.CanPlayTargeting(body), "ordinary self play remains blocked");
 var form=(PrimalFormPower)Attach<PrimalFormPower>(3);
 form.Set(0,new BeastCommandPower.Slot{LiveCard=claw, CardId=claw.Id});
 form.Instinct=2;
 Check(BeastCommands.GetCommandPower(body)==form && InstinctEngine.EndGain(form,1)==3,"primal slot");
+Check(!blockedGuard.CanPlay() && blockedGuard.CanPlayTargeting(body), "skill may only be delivered");
+Check(!claw.CanPlay() && claw.CanPlayTargeting(body), "attack may only be delivered");
+OfflineRestriction.Reason |= UnplayableReason.EnergyCostTooHigh;
+Check(!blockedGuard.CanPlayTargeting(body), "targeting rejects insufficient energy");
+harmony.Unpatch(checkPlay, simulateBlock);
+var blocked = UnplayableReason.BlockedByHook;
+Check(TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw, blocked, body), "blocked command can enter primal slot");
+Check(!TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw, blocked, null), "no target cannot bypass restriction");
+Check(!TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw, blocked | UnplayableReason.EnergyCostTooHigh, body), "delivery still costs energy");
+Check(!TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw, blocked | UnplayableReason.HasUnplayableKeyword, body), "unplayable keyword preserved");
+Check(!TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(ModelDb.Card<BloodRite>(), blocked, body), "ordinary cards remain blocked");
+Console.WriteLine("PASS: command delivery restrictions");
 form.SetAmount(7,true);
 Check(form.Peek(0)?.LiveCard==claw && form.SlotCount==1 && form.Instinct==2 && InstinctEngine.EndGain(form,2)==7,"primal stacking");
 int loopingActions=0;
@@ -330,6 +355,15 @@ chainInDiscard.ModifyShuffleOrder(owner,shuffled,false);
 chainInDraw.ModifyShuffleOrder(owner,shuffled,false);
 Check(shuffled.SequenceEqual(new[]{claw,chainInDraw}) && chainInDiscard.Pile==discard,"only discarded chain stays");
 Console.WriteLine("PASS: Rabbit draw pairs, Rend, hawk exhaust and Chain Trap reshuffle");
+static class OfflineRestriction {
+    public static UnplayableReason Reason = UnplayableReason.BlockedByHook;
+    public static bool Block(ref UnplayableReason reason, ref AbstractModel? preventer, ref bool __result) {
+        reason = Reason;
+        preventer = null;
+        __result = false;
+        return false;
+    }
+}
 static class OfflineHover {
     public static bool Raw(ref string __result){__result="";return false;}
     public static bool Keyword(ref MegaCrit.Sts2.Core.HoverTips.IHoverTip __result){

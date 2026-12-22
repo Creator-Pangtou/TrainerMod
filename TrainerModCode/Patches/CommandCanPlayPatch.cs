@@ -1,28 +1,25 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using TrainerMod.Content.Cards;
+using TrainerMod.Systems;
 
 namespace TrainerMod.Patches;
 
-/// <summary>
-/// 单机下 `TargetType.AnyAlly` 的牌会被判 `NoLivingAllies`（存活玩家只有自己）→ 永远打不出去。
-/// 指令牌里的护主/兽性都是 `AnyAlly`（这样才拖得到野兽身上），
-/// 所以要替它们把这一个理由位清掉。
-///
-/// ⚠️ 只清 `NoLivingAllies` 这一位，其余不可打出的理由（没能量、被钩子禁、Unplayable）原样保留。
-/// 原版签名：`CanPlay(out UnplayableReason reason, out AbstractModel? preventer)`。
-/// </summary>
+// 单机 AnyAlly 也可以指定野兽。全局 CanPlay 仍然反映普通出牌的限制。
 [HarmonyPatch]
 internal static class CommandCanPlayPatch
 {
-    private static MethodBase? TargetMethod()
-    {
-        return AccessTools.Method(typeof(CardModel), "CanPlay",
+    internal static MethodInfo TargetMethod() =>
+        AccessTools.Method(typeof(CardModel), nameof(CardModel.CanPlay),
             [typeof(UnplayableReason).MakeByRefType(), typeof(AbstractModel).MakeByRefType()]);
-    }
 
     private static void Postfix(CardModel __instance, ref UnplayableReason reason, ref bool __result)
     {
@@ -31,5 +28,83 @@ internal static class CommandCanPlayPatch
 
         reason &= ~UnplayableReason.NoLivingAllies;
         __result = reason == UnplayableReason.None;
+    }
+
+    internal static bool AllowsDelivery(CardModel card, UnplayableReason reason, Creature? target) =>
+        reason == UnplayableReason.BlockedByHook && card is TrainerCommandCard &&
+        BeastCommands.IsOwnedBeast(target, card.Owner);
+
+    internal static bool CanStart(CardModel card, out UnplayableReason reason, out AbstractModel? preventer)
+    {
+        if (card.CanPlay(out reason, out preventer)) return true;
+        if (reason != UnplayableReason.BlockedByHook || card is not TrainerCommandCard ||
+            BeastCommands.GetBeasts(card.Owner).Count == 0) return false;
+        reason = UnplayableReason.None;
+        preventer = null;
+        return true;
+    }
+
+    internal static bool CanExecute(CardModel card, out UnplayableReason reason, out AbstractModel? preventer,
+        PlayCardAction action)
+    {
+        if (card.CanPlay(out reason, out preventer)) return true;
+        if (card is not TrainerCommandCard || !AllowsDelivery(card, reason, action.Target)) return false;
+        reason = UnplayableReason.None;
+        preventer = null;
+        return true;
+    }
+}
+
+// 拖牌时尚无目标，只允许开始选择。松手和联机队列执行时必须分别核对目标。
+[HarmonyPatch]
+internal static class CommandManualCheckPatch
+{
+    private static MethodBase MouseStart => AccessTools.AsyncMoveNext(AccessTools.Method(typeof(NMouseCardPlay), "StartAsync"));
+    private static MethodBase Execution => AccessTools.AsyncMoveNext(AccessTools.Method(typeof(PlayCardAction), "ExecuteAction"));
+
+    private static IEnumerable<MethodBase> TargetMethods() =>
+        [MouseStart, AccessTools.Method(typeof(NControllerCardPlay), "Start"), Execution];
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
+    {
+        bool executing = original == Execution;
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            if (!instruction.Calls(CommandCanPlayPatch.TargetMethod()))
+            {
+                yield return instruction;
+                continue;
+            }
+            if (executing)
+            {
+                var action = AccessTools.Field(original.DeclaringType, "<>4__this")
+                    ?? throw new MissingFieldException("PlayCardAction state machine");
+                yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
+                yield return new CodeInstruction(OpCodes.Ldfld, action);
+            }
+            instruction.opcode = OpCodes.Call;
+            instruction.operand = AccessTools.Method(typeof(CommandCanPlayPatch),
+                executing ? nameof(CommandCanPlayPatch.CanExecute) : nameof(CommandCanPlayPatch.CanStart));
+            replaced++;
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException($"Unexpected CanPlay calls in {original.DeclaringType}: {replaced}");
+    }
+}
+
+[HarmonyPatch(typeof(CardModel), nameof(CardModel.CanPlayTargeting))]
+internal static class CommandTargetCheckPatch
+{
+    private static bool Prefix(CardModel __instance, Creature? target, ref bool __result)
+    {
+        if (__instance is not TrainerCommandCard card) return true;
+        if (card is AllOutAttack && target == null && CommandTargeting.IsMousePlay(card))
+            target = UI.CommandSlotBar.CommandDrop(card.Owner);
+        if (!BeastCommands.IsOwnedBeast(target, card.Owner)) return true;
+
+        __result = card.IsValidTarget(target) && (card.CanPlay(out var reason, out _) ||
+            CommandCanPlayPatch.AllowsDelivery(card, reason, target));
+        return false;
     }
 }

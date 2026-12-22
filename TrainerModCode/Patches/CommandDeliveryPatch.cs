@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Hooks;
 using System.Linq;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -44,7 +45,9 @@ internal static class CommandDeliveryPatch
     private static async Task DeliverAsync(PlayerChoiceContext context, TrainerCommandCard card, Creature beast, ResourceInfo resources)
     {
         // 空放与指定自己都同步为同一目标，使用同步选择区分这两种用法。
-        if (beast == card.Owner.Creature && card.TargetType == TargetType.AnyAlly)
+        // 禁牌时只能交付给兽化的自己，不能通过取消选择转为普通出牌。
+        if (beast == card.Owner.Creature && card.TargetType == TargetType.AnyAlly &&
+            beast.CombatState is { } combat && Hook.ShouldPlay(combat, card, out _, AutoPlayType.None))
         {
             var prefs = new CardSelectorPrefs(new LocString("cards",TrainerStrings.Prefix+"SELF_ORDER.prompt"),1)
                 { RequireManualConfirmation=true, Cancelable=true };
