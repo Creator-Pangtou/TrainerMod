@@ -42,11 +42,20 @@ public sealed class PursuitPower : LegionPower
     {
         if (Applier != null && participants.Contains(Applier)) await PowerCmd.Decrement(this);
     }
+    private static Creature? Marked(Player player, IEnumerable<Creature> targets) =>
+        targets.FirstOrDefault(e => e.Powers.OfType<PursuitPower>().Any(p => p.Applier == player.Creature));
+
+    internal static Creature? FixedTarget(Player player)
+    {
+        var targets = player.Creature.CombatState?.HittableEnemies;
+        if (targets == null || targets.Count == 0) return null;
+        return targets.Count == 1 ? targets[0] : Marked(player, targets);
+    }
+
     public static Creature? Select(Player player)
     {
         var targets = player.Creature.CombatState!.HittableEnemies.ToList();
-        return targets.FirstOrDefault(e => e.Powers.OfType<PursuitPower>().Any(p => p.Applier == player.Creature))
-            ?? player.RunState.Rng.CombatTargets.NextItem(targets);
+        return Marked(player, targets) ?? player.RunState.Rng.CombatTargets.NextItem(targets);
     }
 }
 
@@ -110,24 +119,15 @@ public sealed class WatchFirePower : LegionPower
 
 public sealed class PrimalWildnessPower : LegionPower
 {
-    private void Adjust(CardModel card)
+    internal async Task AfterCommandExecuted(PlayerChoiceContext ctx)
     {
-        if (card.Owner == Owner.Player && card.Type == CardType.Attack && !card.EnergyCost.CostsX
-            && card.EnergyCost.GetWithModifiers((CostModifiers)0) == 1) card.EnergyCost.SetCustomBaseCost(0);
+        if (!Owner.IsAlive || Owner.Player is not { } player || Owner.CombatState is not { } combat) return;
+        var enemies = combat.HittableEnemies.Where(c => c.IsAlive).ToList();
+        if (enemies.Count == 0 || player.RunState.Rng.CombatTargets.NextItem(enemies) is not { } enemy) return;
+
+        Flash();
+        await CreatureCmd.Damage(ctx, enemy, Amount, ValueProp.Unblockable | ValueProp.Unpowered, Owner, null, null);
     }
-    public override Task AfterApplied(Creature? applier, CardModel? source)
-    {
-        if (Owner.Player?.PlayerCombatState is { } state)
-        {
-            foreach (var card in state.AllCards) Adjust(card);
-            foreach (var pet in BeastCommands.GetBeasts(Owner.Player))
-                if (BeastCommands.GetCommandPower(pet) is { } commands)
-                    for (int i = 0; i < commands.PeekCount(); i++)
-                        if (commands.Peek(i)?.LiveCard is { } live) Adjust(live);
-        }
-        return Task.CompletedTask;
-    }
-    public override Task AfterCardEnteredCombat(CardModel card) { Adjust(card); return Task.CompletedTask; }
 }
 
 public sealed class IceTrapStrengthPower : TemporaryStrengthPower, ICustomPower

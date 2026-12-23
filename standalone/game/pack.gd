@@ -15,4 +15,16 @@ func _init():
             elif not name.ends_with(".atlas") and not name.ends_with(".spine-json") and not name.ends_with(".tscn"): continue
             if pack.add_file(path,path) != OK: quit(4); return
             print(path)
+    # Inline icons have no TextureRect to apply the energy counter tint at runtime.
+    var counter = load("res://TrainerMod/scenes/energy_counter_trainer.tscn").instantiate()
+    var tint = counter.get_node("Layers/Orb").self_modulate
+    counter.free()
+    var icons = "res://TrainerMod/images/charui/trainer/"
+    var pixels = load(icons + "text_energy.png").get_image()
+    for y in pixels.get_height():
+        for x in pixels.get_width():
+            pixels.set_pixel(x, y, (pixels.get_pixel(x, y) * tint).clamp())
+    var temp = "user://trainer_text_energy.res"
+    if ResourceSaver.save(ImageTexture.create_from_image(pixels), temp) != OK: quit(5); return
+    if pack.add_file(icons + "text_energy.res", temp) != OK: quit(6); return
     quit(pack.flush())

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using System.Runtime.CompilerServices;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Nodes.Combat;
@@ -13,6 +16,25 @@ namespace TrainerMod.Systems;
 /// <summary>飞行野兽共用独立的上方站位，地面野兽仍按召唤顺序分配。</summary>
 public static class BeastLayout
 {
+    internal static bool Remote(Player? owner) =>
+        owner != null && LocalContext.NetId is { } local && owner.NetId != local;
+
+    // 出战阵容确定后按生物保存原始站位。死亡留下空位，窗口大小改变时仍可重新计算坐标。
+    internal sealed record Place(int Index, int Count, int Elephant);
+    private static readonly ConditionalWeakTable<Creature, Place> Places = new();
+
+    internal static void LockFormation(Player owner)
+    {
+        foreach (var lane in BeastCommands.GetBeasts(owner).Where(c => c.Monster is BeastModel)
+                     .GroupBy(c => ((BeastModel)c.Monster!).Anchor))
+        {
+            var members = lane.OrderBy(c => BeastCommands.GetCommandPower(c)?.Rank).ToArray();
+            int elephant = Array.FindIndex(members, c => c.Monster is ElephantModel);
+            for (int i = 0; i < members.Length; i++)
+                Places.AddOrUpdate(members[i], new Place(i, members.Length, elephant));
+        }
+    }
+
     // 鹰的指令栏要低于遗物栏，同时为下方的地面野兽留出血条间距。
     private const float HawkHeight = 316f;
     private const float StitchedHeight = 380f;
@@ -92,21 +114,29 @@ public static class BeastLayout
             UI.CommandSlotBar.ForgetPosition(beast);
 
             var owner = beast.PetOwner;
+            if (Remote(owner))
+            {
+                beastNode.Hide();
+                return;
+            }
             var ownerNode = owner == null ? null : room.GetCreatureNode(owner.Creature);
             if (ownerNode == null || !GodotObject.IsInstanceValid(ownerNode)) return;
 
             bool overheadSlot = ownerNode.GetNodeOrNull<Control>(PlayerSlotBarNodeName) != null;
             if (beast.IsDead || beastNode.IsPlayingDeathAnimation) return;
-            var lane = BeastCommands.GetBeasts(owner!)
-                .Where(p => p.Monster is BeastModel other && other.Anchor == model.Anchor)
-                .OrderBy(p => BeastCommands.GetCommandPower(p)?.Rank is > 0 and var rank ? rank : 4)
-                .ToArray();
-            int index = Array.IndexOf(lane, beast);
-            if (index < 0) return;
+            if (!Places.TryGetValue(beast, out var place))
+            {
+                var lane = BeastCommands.GetBeasts(owner!)
+                    .Where(p => p.Monster is BeastModel other && other.Anchor == model.Anchor)
+                    .OrderBy(p => BeastCommands.GetCommandPower(p)?.Rank is > 0 and var rank ? rank : 4)
+                    .ToArray();
+                place = new Place(Array.IndexOf(lane, beast), lane.Length, Array.FindIndex(lane, p => p.Monster is ElephantModel));
+                if (place.Index < 0) return;
+            }
             Vector2 offset;
             if (model.Anchor == BeastAnchor.Overhead)
             {
-                offset = FlyingOffset(model is HawkModel, lane.Length > 1, overheadSlot, index == 0);
+                offset = FlyingOffset(model is HawkModel, place.Count > 1, overheadSlot, place.Index == 0);
             }
             else
             {
@@ -123,7 +153,7 @@ public static class BeastLayout
                         right = (viewport.GetCenter().X - canvas.Origin.X) / unit;
                     }
                 }
-                offset = RankedGround(index, lane.Length, left, right, Array.FindIndex(lane, p => p.Monster is ElephantModel));
+                offset = RankedGround(place.Index, place.Count, left, right, place.Elephant);
             }
 
             beastNode.Position = ownerNode.Position + offset;

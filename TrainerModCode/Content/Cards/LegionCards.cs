@@ -187,11 +187,12 @@ public sealed class WatchFire() : TrainerCard(1, CardType.Power, CardRarity.Rare
         await PowerCmd.Apply<WatchFirePower>(ctx, Owner.Creature, 1, Owner.Creature, this);
 }
 
-public sealed class PrimalWildness() : TrainerCard(1, CardType.Power, CardRarity.Ancient, TargetType.Self)
+public sealed class PrimalWildness() : TriggerCard(1, CardType.Power, CardRarity.Ancient, TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [EnergyHoverTip];
-
-    protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, TrainerHoverTips.Command];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("HpLoss", 4)];
+    protected override void OnUpgrade() => DynamicVars["HpLoss"].UpgradeValueBy(1);
+    public override Task BeforeCombatStartLate() => TriggerAsync(new BlockingPlayerChoiceContext());
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<PrimalWildnessPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
+        await PowerCmd.Apply<PrimalWildnessPower>(ctx, Owner.Creature, DynamicVars["HpLoss"].BaseValue, Owner.Creature, this);
 }

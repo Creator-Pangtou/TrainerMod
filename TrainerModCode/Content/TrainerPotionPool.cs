@@ -13,7 +13,7 @@ public class TrainerPotionPool : CustomPotionPoolModel
 #if TRAINER_INTEGRATED
     public override string EnergyColorName => BaseLib.Patches.UI.CustomEnergyIconPatches.GetEnergyColorName(Id);
     public override string BigEnergyIconPath => Trainer.EnergyDir + "big_energy.png";
-    public override string TextEnergyIconPath => Trainer.EnergyDir + "text_energy.png";
+    public override string TextEnergyIconPath => Trainer.InlineEnergyPath;
 #else
     // 独立版没有 PCK，沿用本体图标。
     public override string EnergyColorName => "necrobinder";

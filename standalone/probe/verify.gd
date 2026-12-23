@@ -19,6 +19,20 @@ func _init():
     if not scene: quit(3); return
     var n = scene.instantiate()
     if not n.get_node("Layers/Orb").texture or not n.get_node("Label"): quit(4); return
+    var icons = "res://TrainerMod/images/charui/trainer/"
+    var source = load(icons + "text_energy.png").get_image()
+    var inline_icon = load(icons + "text_energy.res")
+    if not inline_icon or inline_icon.get_size() != Vector2(24, 24): quit(13); return
+    var pixels = inline_icon.get_image()
+    var tint = n.get_node("Layers/Orb").self_modulate
+    for y in pixels.get_height():
+        for x in pixels.get_width():
+            var expected = (source.get_pixel(x, y) * tint).clamp()
+            var actual = pixels.get_pixel(x, y)
+            if actual.a != expected.a or Vector3(actual.r, actual.g, actual.b).distance_to(Vector3(expected.r, expected.g, expected.b)) > 1.733 / 255.0:
+                print("Inline icon mismatch: ", actual, " vs ", expected)
+                quit(14); return
+    print("Inline energy tint: ", tint)
     n.free()
     var bg = load("res://TrainerMod/scenes/char_select_bg_trainer.tscn")
     if not bg: quit(5); return

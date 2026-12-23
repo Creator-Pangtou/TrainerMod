@@ -15,7 +15,7 @@ using TrainerMod.Systems;
 namespace TrainerMod.Content.Monsters;
 
 /// <summary>
-/// 狼：15 血，每回合结束时获得3点本能。
+/// 狼：12 血，你的回合结束时获得2点本能。
 ///
 /// 独立版使用狼的 Spine 骨架，保留奥斯提场景作为缺资源时的后备。
 /// </summary>

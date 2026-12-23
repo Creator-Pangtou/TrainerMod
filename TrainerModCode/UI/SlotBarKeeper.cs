@@ -53,7 +53,7 @@ public partial class SlotBarKeeper : Node
             foreach (var node in room.CreatureNodes.ToList())
             {
                 var creature = node?.Entity;
-                if (creature == null) continue;
+                if (creature == null || BeastLayout.Remote(creature.PetOwner ?? creature.Player)) continue;
                 if (BeastCommands.GetCommandPower(creature) == null) continue;
 
 

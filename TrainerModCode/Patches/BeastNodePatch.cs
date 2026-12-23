@@ -34,6 +34,11 @@ internal static class BeastNodePatch
             if (__instance.Entity is not { } creature) return;
             if (creature.Monster is not BeastModel) return;
 
+            if (BeastLayout.Remote(creature.PetOwner))
+            {
+                __instance.Hide();
+                return;
+            }
             CommandSlotBar.Refresh(creature);
         }
         catch (Exception)
@@ -99,9 +104,7 @@ internal static class BeastRemovedPatch
 
             CommandSlotBar.Forget(creature);
             CommandSlotBar.ForgetPosition(creature);
-            if (creature.PetOwner is { } owner && BeastCommands.AsBeast(creature) != null)
-                foreach (var survivor in BeastCommands.GetBeasts(owner))
-                    if (survivor != creature) BeastLayout.ArrangeOne(survivor);
+            // 离场只清理该野兽，其他成员沿用开战时的位置。
         }
         catch
         {

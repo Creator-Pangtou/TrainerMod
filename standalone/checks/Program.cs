@@ -208,7 +208,7 @@ foreach(var t in types.Where(t=>typeof(BeastModel).IsAssignableFrom(t)&&!t.IsAbs
     ModelDb.Inject(t);
     var beast=(BeastModel)ModelDb.GetById<MonsterModel>(ModelDb.GetId(t));
     var hp=beast switch { WolfModel=>12, HawkModel or FoxModel=>10, StitchedModel or TurtleModel or LionModel=>15,
-        BearModel=>18, ElephantModel=>20, RabbitModel=>8, RatModel=>6, _=>0 };
+        BearModel=>18, ElephantModel=>20, RabbitModel=>8, RatModel=>7, _=>0 };
     var key=TrainerStrings.Prefix+t.Name.Replace("Model","").ToUpperInvariant()+"_CHOICE.description";
     Check(TrainerStrings.CardsZhs[key].Contains($"拥有{hp}点生命值") && TrainerStrings.CardsEng[key].Contains($"\n{hp} HP."),t.Name+" HP descriptions");
     Check(beast.MinInitialHp==hp && beast.MaxInitialHp==hp,t.Name+" HP");
@@ -330,13 +330,18 @@ PowerModel Attach<T>(int amount) where T:PowerModel {
     power.ApplyInternal(body,amount,true);
     return power;
 }
-var wild=Attach<TrainerMod.Content.Powers.PrimalWildnessPower>(1);
+var primal = ModelDb.Card<PrimalWildness>().ToMutable();
+Check(primal is TriggerCard && primal.CanonicalKeywords.Contains(TrainerMod.Keywords.TrainerKeywords.Trigger)
+    && primal.DynamicVars["HpLoss"].IntValue == 4 && primal.EnergyCost.GetWithModifiers((CostModifiers)0)==1, "Primal Wildness trigger");
+primal.UpgradeInternal(true);
+Check(primal.DynamicVars["HpLoss"].IntValue == 5 && !primal.Keywords.Contains(CardKeyword.Innate), "Primal Wildness upgrade");
+var wild=Attach<TrainerMod.Content.Powers.PrimalWildnessPower>(4);
 var fore=Attach<TrainerMod.Content.Powers.ForelimbPower>(2);
-var claw=ModelDb.Card<AmbushTrainer>().ToMutable();
+var claw=(AmbushTrainer)ModelDb.Card<AmbushTrainer>().ToMutable();
 claw.Owner=owner;
 claw.EnergyCost.AddThisTurn(2);
 await wild.AfterCardEnteredCombat(claw);
-Check(claw.EnergyCost.GetWithModifiers(CostModifiers.Local)==2,"preserve local modifiers");
+Check(claw.EnergyCost.GetWithModifiers(CostModifiers.Local)==3,"Primal Wildness preserves attack cost and modifiers");
 await fore.AfterCardEnteredCombat(claw);
 Check(claw.DynamicVars["Hits"].IntValue==4,"added hits");
 claw.UpgradeInternal(true);
@@ -367,7 +372,7 @@ Console.WriteLine("PASS: six Claw Flurry card previews and gold markup");
 var wolfSlot=(WolfCommandPower)ModelDb.Power<WolfCommandPower>().ToMutable();
 var hawkSlot=(HawkCommandPower)ModelDb.Power<HawkCommandPower>().ToMutable();
 var turtleSlot=ModelDb.Power<TurtleCommandPower>();
-Check(wolfSlot.SlotCount==1 && InstinctEngine.EndGain(wolfSlot,2)==3,"wolf");
+Check(wolfSlot.SlotCount==1 && InstinctEngine.EndGain(wolfSlot,1)==2 && InstinctEngine.EndGain(wolfSlot,2)==2,"wolf end-of-turn gain");
 Check(InstinctEngine.EndGain(turtleSlot,1)==0 && InstinctEngine.EndGain(turtleSlot,2)==3,"turtle parity");
 Check(InstinctEngine.EndGain(ModelDb.Power<RatCommandPower>(),5)==5,"rat growth");
 Check(InstinctEngine.TriggerGain(wolfSlot,0)==0 && InstinctEngine.TriggerGain(wolfSlot,2)==2 &&
@@ -545,13 +550,52 @@ Check(BeastCommands.CommandAnimation(body,ModelDb.Card<BeastWithin>().Type)==("C
 Check(BeastCommands.CommandAnimation(body,claw.Type)==("Attack",trainerModel.AttackAnimDelay),"claw uses attack");
 Console.WriteLine("PASS: primal form command animations for Rush, Beast Within and Claw Flurry");
 var trapPool=SetTrapsTrainerPower.Candidates(cards.Select(t=>ModelDb.GetById<CardModel>(ModelDb.GetId(t)))).ToArray();
-Check(trapPool.Length==15 && trapPool.Any(c=>c is LandMineTrainer) && !trapPool.Any(c=>c is SnareTrap or DeathTrap),"trap pool "+trapPool.Length);
+Check(trapPool.Length==15 && trapPool.Any(c=>c is LandMineTrainer) && !trapPool.Any(c=>c is SnareTrap or DeathTrap or PrimalWildness),"trap pool "+trapPool.Length);
 var foreign=(MegaCrit.Sts2.Core.Entities.Players.Player)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(owner.GetType());
 var ironclad=System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.Sts2.Core.Models.Characters.Ironclad));
 AccessTools.Field(owner.GetType(),"<Character>k__BackingField").SetValue(foreign,ironclad);
 var foreignBody=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(foreign,75,75);
 AccessTools.Field(owner.GetType(),"<Creature>k__BackingField").SetValue(foreign,foreignBody);
 AccessTools.Field(owner.GetType(),"<Deck>k__BackingField").SetValue(foreign,new CardPile(PileType.Deck));
+// 控制台没有 Godot 日志服务，代入测试枚举值，仍走实际奖励存读档方法。
+AccessTools.Field(typeof(BeastRecruitReward), "Kind").SetValue(null,(MegaCrit.Sts2.Core.Rewards.RewardType)12345);
+var rewardSync=(MegaCrit.Sts2.Core.Multiplayer.Game.RewardsSetSynchronizer)System.Runtime.CompilerServices.RuntimeHelpers
+    .GetUninitializedObject(typeof(MegaCrit.Sts2.Core.Multiplayer.Game.RewardsSetSynchronizer));
+foreach (var rewardRoom in rooms)
+{
+    var hostRelic = (BoneWhistle)ModelDb.Relic<BoneWhistle>().MutableClone();
+    var guestRelic = (BoneHorn)ModelDb.Relic<BoneHorn>().MutableClone();
+    hostRelic.Owner = owner;
+    guestRelic.Owner = foreign;
+    var hostRewards = new MegaCrit.Sts2.Core.Rewards.RewardsSet(owner, rewardSync);
+    var guestRewards = new MegaCrit.Sts2.Core.Rewards.RewardsSet(foreign, rewardSync);
+    foreach (var set in new[] { hostRewards, guestRewards })
+    {
+        hostRelic.AddRecruitment(set, rewardRoom);
+        guestRelic.AddRecruitment(set, rewardRoom);
+        guestRelic.AddRecruitment(set, rewardRoom);
+        Check(set.Rewards.Count == 1 && set.Rewards.Single() is BeastRecruitReward, "one reward per owner");
+    }
+    var hostOffer=(BeastRecruitReward)hostRewards.Rewards.Single();
+    var guestOffer=(BeastRecruitReward)guestRewards.Rewards.Single();
+    int firstBit=1<<guestRelic.RewardStart(rewardRoom);
+    Check(guestOffer.Options().Select(o=>o.Card).OfType<BeastChoice>().Select(c=>c.Bit)
+        .SequenceEqual(new[]{ firstBit,firstBit*2,firstBit*4 }), "deterministic choices");
+    Check(!guestOffer.Apply(guestRelic,null) && !guestOffer.Apply(guestRelic,3)
+        && !guestOffer.Apply(hostRelic,1) && guestRelic.RecruitedBeasts==0, "skip or invalid choice");
+    var restoredReward=(BeastRecruitReward)guestOffer.DeserializeMethod(guestOffer.ToSerializable(),foreign);
+    var guestChoice = MegaCrit.Sts2.Core.GameActions.PlayerChoiceResult.FromIndex(2);
+    Check(restoredReward.Apply(guestRelic,guestChoice.AsIndexOrNull()) && guestRelic.RecruitedBeasts==firstBit*4 &&
+        hostRelic.RecruitedBeasts==0, "guest can recruit before host");
+    Check(hostOffer.Apply(hostRelic,0) && hostRelic.RecruitedBeasts==firstBit, "independent host pick");
+    var restoredHorn=(BoneHorn)ModelDb.Relic<BoneHorn>().MutableClone();
+    SavedProperties.From(guestRelic)!.Fill(restoredHorn);
+    restoredHorn.Owner=foreign;
+    var reloaded=new MegaCrit.Sts2.Core.Rewards.RewardsSet(foreign,rewardSync);
+    restoredHorn.AddRecruitment(reloaded,rewardRoom);
+    Check(reloaded.Rewards.Count==0 && restoredHorn.RecruitedBeasts==firstBit*4, "do not re-offer a saved recruit");
+}
+Console.WriteLine("PASS: independent host/guest rewards, skip, restore and Boss reward reload");
 var battle=new MegaCrit.Sts2.Core.Combat.CombatState();
 var setup=(SetTrapsTrainerPower)ModelDb.Power<SetTrapsTrainerPower>().ToMutable();
 setup.ApplyInternal(foreignBody,2,true);
@@ -563,9 +607,10 @@ Console.WriteLine("PASS: Set Traps creates every eligible Trigger for Ironclad")
 AccessTools.Field(piles.GetType(),"<Hand>k__BackingField").SetValue(piles,new CardPile(PileType.Hand));
 var harvest=ModelDb.Card<HarvestTrainer>().ToMutable();
 harvest.Owner=owner;
+Check(harvest.EnergyCost.GetWithModifiers((CostModifiers)0)==4,"Harvest base cost");
 for(int i=1;i<=4;i++){
     InstinctEngine.RecordTrigger(owner);
-    Check(harvest.TryModifyEnergyCostInCombat(harvest,3,out var cost) && cost==Math.Max(0,3-i),"harvest cost");
+    Check(harvest.TryModifyEnergyCostInCombat(harvest,4,out var cost) && cost==Math.Max(0,4-i),"harvest cost");
 }
 Check(InstinctEngine.TriggerCount(foreign)==0,"independent trigger count");
 var leftWind=ModelDb.Card<TailwindTrainer>().ToMutable();
@@ -621,6 +666,8 @@ try {
     Check(damage.Calculate(body)==17,"Volley+: 5 + 4 x 3");
 } finally { turnField.SetValue(combatManager,null); }
 Console.WriteLine("PASS: Cull HP events and Volley single-hit scaling");
+InstinctEngine.RecordTrigger(owner);
+Check(harvest.TryModifyEnergyCostInCombat(harvest,4,out var floorCost) && floorCost==0,"Harvest cost floor");
 var frontPet=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(owner,15,15);
 AccessTools.Field(frontPet.GetType(),"_petOwner").SetValue(frontPet,owner);
 var frontPower=(WolfCommandPower)ModelDb.Power<WolfCommandPower>().ToMutable();
@@ -650,6 +697,48 @@ interception.Guard=teammate;
 Check(frontPower.ModifyUnblockedDamageTarget(body,3,move,null)==body &&
     interception.ModifyUnblockedDamageTarget(body,3,move,null)==teammate,"Fall Back priority");
 Console.WriteLine("PASS: front intercept, middle instinct, rear strength and Fall Back priority");
+var blast = (BlastTrap)ModelDb.Card<BlastTrap>().ToMutable();
+var fullyBlocked = new MegaCrit.Sts2.Core.Entities.Creatures.DamageResult(body, move)
+    { BlockedDamage = 7, WasFullyBlocked = true };
+Check(!blast.CountHit(fullyBlocked) && blast.CountHit(fullyBlocked), "two fully blocked hits trigger Blast Trap");
+Check(!blast.CountHit(new(body, move)) && !blast.CountHit(new(body, move) { BlockedDamage = 2 })
+    && !blast.CountHit(new(frontPet, move) { UnblockedDamage = 3 }) && blast.CountHit(fullyBlocked),
+    "ignore zero and split block-only results");
+Check(!blast.CountHit(new(body, move) { BlockedDamage = 3, UnblockedDamage = 1 })
+    && blast.CountHit(new(body, move) { UnblockedDamage = 4 }), "mixed hits count once each");
+Check(!blast.CountHit(new(frontPet, move) { OriginalTarget = body, UnblockedDamage = 1, OverkillDamage = 4 })
+    && !blast.CountHit(new(body, move) { UnblockedDamage = 4 }) && blast.CountHit(fullyBlocked), "overkill counts once");
+var savedId = MegaCrit.Sts2.Core.Context.LocalContext.NetId;
+try {
+    MegaCrit.Sts2.Core.Context.LocalContext.NetId = owner.NetId;
+    Check(!BeastLayout.Remote(owner),"local pet visible");
+    MegaCrit.Sts2.Core.Context.LocalContext.NetId = owner.NetId + 1;
+    Check(BeastLayout.Remote(owner),"remote pet hidden");
+} finally { MegaCrit.Sts2.Core.Context.LocalContext.NetId = savedId; }
+var attackCommand = BeastAttack.Build(claw, frontPet, 2);
+Check(attackCommand.Attacker == frontPet && attackCommand.ModelSource == claw && attackCommand.CardPlay == null
+    && attackCommand.DamageProps.HasFlag(move), "beast is the attacker with card source, no player play");
+var run = DispatchProxy.Create<MegaCrit.Sts2.Core.Runs.IRunState, PreviewRun>();
+AccessTools.Field(owner.GetType(), "_runState").SetValue(owner, run);
+var petStrength = ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>().ToMutable();
+petStrength.ApplyInternal(frontPet, 6, true);
+((PreviewRun)run).Listeners = [strength, petStrength];
+body.CombatState = frontPet.CombatState = battle;
+var hover = (AmbushTrainer)claw.ClonePreservingMutability();
+hover.PreviewActor = frontPet;
+hover.UpdateDynamicVarPreview(CardPreviewMode.Normal, null, hover.DynamicVars);
+Check(hover.DynamicVars.Damage.PreviewValue == claw.DynamicVars.Damage.BaseValue + 6 &&
+    claw.PreviewActor == null && hover.DynamicVars["Hits"].IntValue == claw.DynamicVars["Hits"].IntValue,
+    "hover uses pet strength per hit and leaves original untouched");
+petStrength.SetAmount(3, true);
+hover.UpdateDynamicVarPreview(CardPreviewMode.Normal, null, hover.DynamicVars);
+Check(hover.DynamicVars.Damage.PreviewValue == claw.DynamicVars.Damage.BaseValue + 3, "refresh after strength change");
+Console.WriteLine("PASS: Blast Trap, remote visibility, beast attack source and pet strength preview");
+public class PreviewRun : DispatchProxy {
+    public IEnumerable<AbstractModel> Listeners = [];
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        method?.Name == "IterateHookListeners" ? Listeners : throw new NotSupportedException(method?.Name);
+}
 static class OfflineRestriction {
     public static UnplayableReason Reason = UnplayableReason.BlockedByHook;
     public static bool Block(ref UnplayableReason reason, ref AbstractModel? preventer, ref bool __result) {

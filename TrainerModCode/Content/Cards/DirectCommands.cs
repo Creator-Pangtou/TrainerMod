@@ -16,7 +16,7 @@ namespace TrainerMod.Content.Cards;
 public abstract class SingleHitCommand(int cost, int damage, int upgrade)
     : TrainerCommandCard(cost, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(damage, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandDamageVar(damage)];
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(upgrade);
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
@@ -38,7 +38,7 @@ public abstract class SingleHitCommand(int cost, int damage, int upgrade)
         if (play != null)
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(target).Execute(ctx);
         else
-            await CreatureCmd.Damage(ctx, target, DynamicVars.Damage.BaseValue, ValueProp.Move, actor, this, null);
+            await AttackAsBeast(ctx, actor, target);
         if (target.IsAlive) await AfterHit(ctx, actor, target);
     }
 

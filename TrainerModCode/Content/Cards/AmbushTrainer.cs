@@ -37,7 +37,7 @@ public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, Car
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/unleash.tres");
     protected override IEnumerable<DynamicVar> CanonicalVars =>
-        [new DamageVar(3, ValueProp.Move), new HitCountVar("Hits", 2)];
+        [new CommandDamageVar(3), new HitCountVar("Hits", 2)];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
@@ -73,14 +73,7 @@ public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, Car
         var target = TrainerMod.Content.Powers.PursuitPower.Select(Owner);
         if (target == null) return false;
 
-        for (int hit = 0; hit < DynamicVars["Hits"].IntValue && target.IsAlive && beast.IsAlive; hit++)
-        {
-            await CreatureCmd.Damage(choiceContext, target, DynamicVars.Damage.BaseValue, ValueProp.Move, beast, this
-#if TRAINER_INTEGRATED
-            , null
-#endif
-            );
-        }
+        await AttackAsBeast(choiceContext, beast, target, DynamicVars["Hits"].IntValue);
         return true;
     }
 

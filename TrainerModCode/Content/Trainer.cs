@@ -55,6 +55,11 @@ public sealed class Trainer : PlaceholderCharacterModel
     internal const string ResourceRoot = StS2Mod.StS2ModCode.MainFile.ResPath;
 #endif
     internal const string EnergyDir = ResourceRoot + "/images/charui/trainer/";
+#if TRAINER_115
+    internal const string InlineEnergyPath = EnergyDir + "text_energy.res";
+#else
+    internal const string InlineEnergyPath = EnergyDir + "text_energy.png";
+#endif
     public override string CustomEnergyCounterPath =>
         ResourceRoot + "/scenes/energy_counter_trainer.tscn";
 #endif

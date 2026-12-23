@@ -19,7 +19,7 @@ using TrainerMod.Localization;
 namespace TrainerMod.UI;
 
 // Keep native input, focus, and the synchronized choice models intact.
-[HarmonyPatch(typeof(NChooseACardSelectionScreen), "_Ready")]
+[HarmonyPatch(typeof(NCardRewardSelectionScreen), "_Ready")]
 internal static class BeastRecruitment
 {
     internal const string Stage = "TrainerRecruit";
@@ -44,11 +44,11 @@ internal static class BeastRecruitment
         return entry.StartsWith(TrainerStrings.Prefix, StringComparison.Ordinal) ? entry : TrainerStrings.Prefix + entry;
     }
 
-    private static void Postfix(NChooseACardSelectionScreen __instance)
+    private static void Postfix(NCardRewardSelectionScreen __instance)
     {
-        var holders = __instance.GetNodeOrNull<Control>("CardRow")?.GetChildren().OfType<NGridCardHolder>().ToArray();
+        var holders = __instance.GetNodeOrNull<Control>("UI/CardRow")?.GetChildren().OfType<NGridCardHolder>().ToArray();
         if (holders?.Length != 3 || holders.Any(h => h.CardModel is not BeastChoice)) return;
-        var banner = __instance.GetNode<NCommonBanner>("Banner");
+        var banner = __instance.GetNode<NCommonBanner>("UI/Banner");
         if (!Present(holders, banner.label.GetThemeFont("font"), false)) return;
         banner.label.SetTextAutoSize(new LocString("cards", TrainerStrings.Prefix + "RECRUIT.prompt").GetRawText());
         __instance.GetNode<Control>("%InspectPrompt").Hide();
@@ -146,7 +146,7 @@ internal static class BeastTraitTip
     }
 }
 
-[HarmonyPatch(typeof(NChooseACardSelectionScreen), "OpenPreviewScreen")]
+[HarmonyPatch(typeof(NCardRewardSelectionScreen), "InspectCard")]
 internal static class SkipRecruitCardPreview
 {
     private static bool Prefix(NCardHolder cardHolder) =>

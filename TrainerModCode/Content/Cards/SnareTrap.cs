@@ -134,13 +134,22 @@ internal static class IntentTrapPatch
 public sealed class BlastTrap() : TriggerCard(2, CardType.Attack, CardRarity.Common, TargetType.AllEnemies)
 {
     private int hits;
+    // 前排分摊时，部分格挡和野兽承伤可能是两个结果，不把格挡部分重复计数。
+    internal bool CountHit(DamageResult result)
+    {
+        if (result.UnblockedDamage <= 0 && !(result.WasFullyBlocked && result.BlockedDamage > 0)) return false;
+        // 前排死亡后的溢出伤害还会在原目标结算一次。
+        if (result.OriginalTarget != result.Receiver && result.OverkillDamage > 0) return false;
+        hits = (hits + 1) % 2;
+        return hits == 0;
+    }
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(6, ValueProp.Move)];
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3);
     public override Task AfterDamageGiven(PlayerChoiceContext ctx, Creature? dealer, DamageResult result,
         ValueProp props, Creature target, CardModel? cardSource)
     {
         if (dealer?.Side != CombatSide.Enemy || target.Side != CombatSide.Player ||
-            !props.IsPoweredAttack() || result.UnblockedDamage <= 0 || ++hits % 2 != 0) return Task.CompletedTask;
+            !props.IsPoweredAttack() || !CountHit(result)) return Task.CompletedTask;
         return TriggerAsync(ctx);
     }
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)

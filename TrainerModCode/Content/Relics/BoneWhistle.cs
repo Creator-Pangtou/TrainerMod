@@ -132,20 +132,26 @@ public partial class BoneWhistle : CustomRelicModel
             if (power.StartingStrength > 0)
                 await PowerCmd.Apply<StrengthPower>(ctx, pet, power.StartingStrength, Owner.Creature, null);
         }
+        BeastLayout.LockFormation(Owner);
         foreach (var pet in BeastCommands.GetBeasts(Owner)) BeastLayout.ArrangeOne(pet);
     }
 
-    public override async Task BeforeCombatRewardOffered(RewardsSet rewards, CombatRoom room)
+    // 该钩子按玩家依次调用，不能在此等待任何玩家输入。
+    public override Task BeforeCombatRewardOffered(RewardsSet rewards, CombatRoom room)
     {
-        if (rewards.Player != Owner) return;
-        int start = RewardStart(room.RoomType);
-        // 一档只会招募一次，已拥有该档的任一成员即为领取标志。
-        if (start == 0) return;
-        var options = Choices.Skip(start).Take(3).Select(Option).ToList();
-        if (await CardSelectCmd.FromChooseACardScreen(new BlockingPlayerChoiceContext(), options, Owner)
-            is not BeastChoice chosen) return;
-        Recruit(start, chosen.Bit);
+        AddRecruitment(rewards, room.RoomType);
+        return Task.CompletedTask;
     }
+
+    internal void AddRecruitment(RewardsSet rewards, RoomType room)
+    {
+        if (rewards.Player != Owner || rewards.Rewards.Any(r => r is BeastRecruitReward)) return;
+        int start = RewardStart(room);
+        if (start != 0) rewards.Rewards.Add(new BeastRecruitReward(Owner, start));
+    }
+
+    internal static IReadOnlyList<BeastChoice> Candidates(int start) =>
+        start is 1 or 4 or 7 ? Choices.Skip(start).Take(3).ToArray() : [];
 
     internal int RewardStart(RoomType room)
     {

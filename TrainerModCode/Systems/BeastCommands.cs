@@ -196,7 +196,7 @@ public static class BeastCommands
         bool isPowerCard = live.Type == CardType.Power;
         bool exhausts = live.Keywords.Contains(CardKeyword.Exhaust) || live.ExhaustOnNextPlay;
 
-        CommandSlotBar.ShowExecuting(live);
+        CommandSlotBar.ShowExecuting(live, beast);
         var (trigger, delay) = CommandAnimation(beast, live.Type);
         await CreatureCmd.TriggerAnim(beast, trigger, delay);
         for (int r = 0; r < repeats; r++)
@@ -209,6 +209,9 @@ public static class BeastCommands
             {
                 if (combatState.CloneCard(live) is not TrainerCommandCard command) return false;
                 if (!await command.ExecuteAsBeast(choiceContext, beast, 0)) return false;
+                // 重放也是一次执行，多段攻击则只结算一次。
+                if (owner.Creature.Powers.OfType<PrimalWildnessPower>().FirstOrDefault() is { } wildness)
+                    await wildness.AfterCommandExecuted(choiceContext);
             }
             catch (Exception e)
             {

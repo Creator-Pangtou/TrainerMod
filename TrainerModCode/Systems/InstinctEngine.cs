@@ -72,7 +72,7 @@ internal static class InstinctEngine
 
     internal static int EndGain(BeastCommandPower power, int round) => power switch
     {
-        WolfCommandPower => 3,
+        WolfCommandPower => 2,
         RatCommandPower => round,
         TurtleCommandPower when round % 2 == 0 => 3,
         PrimalFormPower => power.Amount,

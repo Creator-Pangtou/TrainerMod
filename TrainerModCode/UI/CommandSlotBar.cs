@@ -97,7 +97,7 @@ internal static class CommandSlotBar
     {
         try
         {
-            if (beast == null) return;
+            if (beast == null || BeastLayout.Remote(beast.PetOwner ?? beast.Player)) return;
 
             var room = NCombatRoom.Instance;
             var beastNode = room?.GetCreatureNode(beast);
@@ -164,7 +164,7 @@ internal static class CommandSlotBar
     {
         try
         {
-            if (beast == null) return;
+            if (beast == null || BeastLayout.Remote(beast.PetOwner ?? beast.Player)) return;
 
             var node = BeastLayout.GetBeastNode(beast);
             if (node == null || !GodotObject.IsInstanceValid(node))
@@ -367,7 +367,7 @@ internal static class CommandSlotBar
             MouseFilter = Control.MouseFilterEnum.Stop,
             CustomMinimumSize = new Vector2(rowWidth, SlotHeight),
             Size = new Vector2(rowWidth, SlotHeight),
-            ZIndex = 10,
+            ZIndex = 0, // 与战斗单位同层，避免覆盖手牌和悬浮界面。
         };
 
         var capturedSlots = new List<BeastCommandPower.Slot?>();
@@ -394,7 +394,7 @@ internal static class CommandSlotBar
 
             if (occupied)
             {
-                AddMiniCard(widget, widget, slot!, origin, frame);
+                AddMiniCard(widget, beast, slot!, origin);
             }
         }
 
@@ -459,13 +459,14 @@ internal static class CommandSlotBar
         };
     }
 
-    private static void AddMiniCard(Control parent, Control anchor, BeastCommandPower.Slot slot, Vector2 origin, Control frame)
+    private static void AddMiniCard(Control parent, Creature beast, BeastCommandPower.Slot slot, Vector2 origin)
     {
         var model = slot.LiveCard?.ClonePreservingMutability() as CardModel;
         if (model == null) return;
 
         try
         {
+            if (model is TrainerCommandCard command) command.PreviewActor = beast;
             var nCard = NCard.Create(model, ModelVisibility.Visible);
             if (nCard == null) return;
 
@@ -488,7 +489,7 @@ internal static class CommandSlotBar
             }
             list.Add(nCard);
 
-            ConnectCardTip(holder, anchor, model, false);
+            ConnectCardTip(holder, parent);
         }
         catch (Exception e)
         {
@@ -561,17 +562,17 @@ internal static class CommandSlotBar
 
     // ───────────────────────── 提示与目标 ─────────────────────────
 
-    private static void ConnectCardTip(Node node, Control anchor, CardModel card, bool upgraded)
+    private static void ConnectCardTip(Node node, Control anchor)
     {
         if (node is Control control)
         {
-            control.MouseEntered += () => ShowCardTip(anchor, card, upgraded);
+            control.MouseEntered += () => ShowTip(anchor);
             control.MouseExited += () => NHoverTipSet.Remove(anchor);
         }
 
         foreach (Node child in node.GetChildren(false))
         {
-            ConnectCardTip(child, anchor, card, upgraded);
+            ConnectCardTip(child, anchor);
         }
     }
 
@@ -602,6 +603,8 @@ internal static class CommandSlotBar
             var model = slot.LiveCard?.ClonePreservingMutability() as CardModel;
             if (model == null) return;
 
+            if (model is TrainerCommandCard command)
+                command.PreviewActor = GetBeastForWidget(widget);
             NHoverTipSet.CreateAndShow(widget, HoverTipFactory.FromCard(model), HoverTipAlignment.Right);
         }
         catch (Exception e)
@@ -619,21 +622,6 @@ internal static class CommandSlotBar
         catch
         {
             // 忽略。
-        }
-    }
-
-    private static void ShowCardTip(Control anchor, CardModel card, bool upgraded)
-    {
-        try
-        {
-            if (!GodotObject.IsInstanceValid(anchor)) return;
-            if (NPlayerHand.Instance is { InCardPlay: true }) return;
-
-            NHoverTipSet.CreateAndShow(anchor, HoverTipFactory.FromCard(card, upgraded), HoverTipAlignment.Right);
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"[TrainerMod] failed to show card tip: {e.Message}", 2);
         }
     }
 
@@ -657,13 +645,14 @@ internal static class CommandSlotBar
     }
 
     // 使用战斗中央的原生卡牌容器。展示副本不进牌堆，不触发打出或生成事件。
-    internal static void ShowExecuting(TrainerCommandCard live)
+    internal static void ShowExecuting(TrainerCommandCard live, Creature beast)
     {
         NCard? preview = null;
         try
         {
             if (NCombatRoom.Instance?.Ui?.CardPreviewContainer is not { } container ||
                 !container.IsInsideTree() || live.ClonePreservingMutability() is not CardModel copy) return;
+            if (copy is TrainerCommandCard command) command.PreviewActor = beast;
             preview = NCard.Create(copy, ModelVisibility.Visible);
             if (preview == null) return;
             // 连续执行时只保留当前指令，避免多张旧指令把新牌挤出屏幕中央。

@@ -148,11 +148,11 @@ public static class TrainerStrings
         [Prefix + "COUNTERMEASURE.title"] = "反制",
         [Prefix + "COUNTERMEASURE.description"] = "所有敌人失去等同于其攻击意图伤害的生命值。",
         [Prefix + "PRIMAL_WILDNESS.title"] = "原始野性",
-        [Prefix + "PRIMAL_WILDNESS.description"] = "本场战斗中，[gold]耗能[/gold]为1的攻击牌耗能变为0。",
+        [Prefix + "PRIMAL_WILDNESS.description"] = "每当[gold]野兽[/gold]执行[gold]指令[/gold]时，随机敌人失去{HpLoss:diff()}点生命值。\n[gold]触发[/gold]：战斗开始时。",
         [Prefix + "WOLF_CHOICE.title"] = "狼",
-        [Prefix + "WOLF_CHOICE.description"] = "初始[gold]野兽[/gold]。\n拥有12点生命值。\n你的回合结束时，获得3点[gold]本能[/gold]。",
+        [Prefix + "WOLF_CHOICE.description"] = "初始[gold]野兽[/gold]。\n拥有12点生命值。\n你的回合结束时，获得2点[gold]本能[/gold]。",
         [Prefix + "RAT_CHOICE.title"] = "鼠",
-        [Prefix + "RAT_CHOICE.description"] = "普通[gold]野兽[/gold]。\n拥有6点生命值。\n你的回合结束时，获得等同于当前回合数的[gold]本能[/gold]。\n你的回合开始时，失去1点生命值。",
+        [Prefix + "RAT_CHOICE.description"] = "普通[gold]野兽[/gold]。\n拥有7点生命值。\n你的回合结束时，获得等同于当前回合数的[gold]本能[/gold]。\n你的回合开始时，失去1点生命值。",
         [Prefix + "TURTLE_CHOICE.title"] = "龟",
         [Prefix + "TURTLE_CHOICE.description"] = "普通[gold]野兽[/gold]。\n拥有15点生命值。\n在你的偶数回合结束时，获得3点[gold]本能[/gold]。\n执行指令时，所有友方单位获得2点[gold]格挡[/gold]。",
         [Prefix + "RABBIT_CHOICE.title"] = "兔",
@@ -214,7 +214,7 @@ public static class TrainerStrings
         [Prefix + "EMERGENCY_EVASION.description"] = "获得{BufferPower:diff()}层[gold]缓冲[/gold]。\n[gold]触发[/gold]：你将要受到单次不低于{Threshold:diff()}点的攻击伤害。",
 
         [Prefix + "ALL_OUT_ATTACK.title"] = "全体进攻",
-        [Prefix + "ALL_OUT_ATTACK.description"] = "[gold]指令[/gold]。\n驯兽师获得{Energy:energyIcons()}。\n所有友方单位在本回合获得{StrengthPower:diff()}点[gold]力量[/gold]。",
+        [Prefix + "ALL_OUT_ATTACK.description"] = "[gold]指令[/gold]。\n获得{Energy:energyIcons()}。\n所有友方单位在本回合获得{StrengthPower:diff()}点[gold]力量[/gold]。",
     };
 
     public static readonly IReadOnlyDictionary<string, string> CardsEng = new Dictionary<string, string>
@@ -350,11 +350,11 @@ public static class TrainerStrings
         [Prefix + "COUNTERMEASURE.title"] = "Countermeasure",
         [Prefix + "COUNTERMEASURE.description"] = "ALL enemies lose HP equal to their intended attack damage.",
         [Prefix + "PRIMAL_WILDNESS.title"] = "Primal Wildness",
-        [Prefix + "PRIMAL_WILDNESS.description"] = "Attacks with a base [gold]cost[/gold] of 1 have a base cost of 0 this combat.",
+        [Prefix + "PRIMAL_WILDNESS.description"] = "Whenever a [gold]Beast[/gold] executes a [gold]Command[/gold], a random enemy loses {HpLoss:diff()} HP.\n[gold]Trigger[/gold]: At the start of combat.",
         [Prefix + "WOLF_CHOICE.title"] = "Wolf",
-        [Prefix + "WOLF_CHOICE.description"] = "Starter [gold]beast[/gold].\n12 HP.\nGain 3 [gold]Instinct[/gold] at the end of your turn.",
+        [Prefix + "WOLF_CHOICE.description"] = "Starter [gold]beast[/gold].\n12 HP.\nGain 2 [gold]Instinct[/gold] at the end of your turn.",
         [Prefix + "RAT_CHOICE.title"] = "Rat",
-        [Prefix + "RAT_CHOICE.description"] = "Common [gold]beast[/gold].\n6 HP.\nAt turn end, gain [gold]Instinct[/gold] equal to the round number.\nLose 1 HP at turn start.",
+        [Prefix + "RAT_CHOICE.description"] = "Common [gold]beast[/gold].\n7 HP.\nAt turn end, gain [gold]Instinct[/gold] equal to the round number.\nLose 1 HP at turn start.",
         [Prefix + "TURTLE_CHOICE.title"] = "Turtle",
         [Prefix + "TURTLE_CHOICE.description"] = "Common [gold]beast[/gold].\n15 HP.\nGain 3 [gold]Instinct[/gold] at the end of even turns.\nWhen executing a command, grant all allies 2 [gold]Block[/gold].",
         [Prefix + "RABBIT_CHOICE.title"] = "Rabbit",
@@ -407,7 +407,7 @@ public static class TrainerStrings
         [Prefix + "EMERGENCY_EVASION.description"] = "Gain {BufferPower:diff()} [gold]Buffer[/gold].\n[gold]Trigger[/gold]: An incoming attack would deal at least {Threshold:diff()} damage in a single hit before [gold]Block[/gold].",
 
         [Prefix + "ALL_OUT_ATTACK.title"] = "All-Out Attack",
-        [Prefix + "ALL_OUT_ATTACK.description"] = "[gold]Command[/gold].\nThe Trainer gains {Energy:energyIcons()}.\nAll allies gain {StrengthPower:diff()} [gold]Strength[/gold] this turn.",
+        [Prefix + "ALL_OUT_ATTACK.description"] = "[gold]Command[/gold].\nGain {Energy:energyIcons()}.\nAll allies gain {StrengthPower:diff()} [gold]Strength[/gold] this turn.",
     };
 
     public static readonly IReadOnlyDictionary<string, string> RelicsZhs = new Dictionary<string, string>
@@ -538,8 +538,8 @@ public static class TrainerStrings
         [Prefix + "WATCH_FIRE_POWER.description"] = "每当有单位失去生命值，获得{Amount}点格挡。",
         [Prefix + "WATCH_FIRE_POWER.smartDescription"] = "每当有单位失去生命值，获得{Amount}点格挡。",
         [Prefix + "PRIMAL_WILDNESS_POWER.title"] = "原始野性",
-        [Prefix + "PRIMAL_WILDNESS_POWER.description"] = "基础耗能为1的攻击牌基础耗能变为0。",
-        [Prefix + "PRIMAL_WILDNESS_POWER.smartDescription"] = "基础耗能为1的攻击牌基础耗能变为0。",
+        [Prefix + "PRIMAL_WILDNESS_POWER.description"] = "每当[gold]野兽[/gold]执行[gold]指令[/gold]时，随机敌人失去{Amount}点生命值。",
+        [Prefix + "PRIMAL_WILDNESS_POWER.smartDescription"] = "每当[gold]野兽[/gold]执行[gold]指令[/gold]时，随机敌人失去{Amount}点生命值。",
         [Prefix + "RAT_COMMAND_POWER.title"] = "鼠",
         [Prefix + "RAT_COMMAND_POWER.description"] = "你的回合结束时，获得等同于当前回合数的[gold]本能[/gold]。你的回合开始时，失去1点生命值。",
         [Prefix + "RAT_COMMAND_POWER.smartDescription"] = "你的回合结束时，获得等同于当前回合数的[gold]本能[/gold]。你的回合开始时，失去1点生命值。",
@@ -563,8 +563,8 @@ public static class TrainerStrings
         [Prefix + "ELEPHANT_COMMAND_POWER.smartDescription"] = "你每消耗1点能量，获得1点[gold]本能[/gold]。",
         //野兽身上的状态图标（设计稿「野兽」条目原文）
         [Prefix + "WOLF_COMMAND_POWER.title"] = "狼",
-        [Prefix + "WOLF_COMMAND_POWER.description"] = "你的回合结束时，获得3点[gold]本能[/gold]。",
-        [Prefix + "WOLF_COMMAND_POWER.smartDescription"] = "你的回合结束时，获得3点[gold]本能[/gold]。",
+        [Prefix + "WOLF_COMMAND_POWER.description"] = "你的回合结束时，获得2点[gold]本能[/gold]。",
+        [Prefix + "WOLF_COMMAND_POWER.smartDescription"] = "你的回合结束时，获得2点[gold]本能[/gold]。",
 
         [Prefix + "HAWK_COMMAND_POWER.title"] = "鹰",
         [Prefix + "HAWK_COMMAND_POWER.description"] = "每当你[gold]触发[/gold]一张牌时，获得1点[gold]本能[/gold]。鹰的指令栏中的[gold]指令[/gold]额外拥有[gold]重放[/gold]1和[gold]消耗[/gold]。",
@@ -629,8 +629,8 @@ public static class TrainerStrings
         [Prefix + "WATCH_FIRE_POWER.description"] = "Gain {Amount} [gold]Block[/gold] whenever a creature loses HP.",
         [Prefix + "WATCH_FIRE_POWER.smartDescription"] = "Gain {Amount} [gold]Block[/gold] whenever a creature loses HP.",
         [Prefix + "PRIMAL_WILDNESS_POWER.title"] = "Primal Wildness",
-        [Prefix + "PRIMAL_WILDNESS_POWER.description"] = "Attacks with a base [gold]cost[/gold] of 1 have a base cost of 0.",
-        [Prefix + "PRIMAL_WILDNESS_POWER.smartDescription"] = "Attacks with a base [gold]cost[/gold] of 1 have a base cost of 0.",
+        [Prefix + "PRIMAL_WILDNESS_POWER.description"] = "Whenever a [gold]Beast[/gold] executes a [gold]Command[/gold], a random enemy loses {Amount} HP.",
+        [Prefix + "PRIMAL_WILDNESS_POWER.smartDescription"] = "Whenever a [gold]Beast[/gold] executes a [gold]Command[/gold], a random enemy loses {Amount} HP.",
         [Prefix + "RAT_COMMAND_POWER.title"] = "Rat",
         [Prefix + "RAT_COMMAND_POWER.description"] = "At turn end, gain [gold]Instinct[/gold] equal to the round number. Lose 1 HP at turn start.",
         [Prefix + "RAT_COMMAND_POWER.smartDescription"] = "At turn end, gain [gold]Instinct[/gold] equal to the round number. Lose 1 HP at turn start.",
@@ -653,8 +653,8 @@ public static class TrainerStrings
         [Prefix + "ELEPHANT_COMMAND_POWER.description"] = "Gain 1 [gold]Instinct[/gold] for each Energy you spend.",
         [Prefix + "ELEPHANT_COMMAND_POWER.smartDescription"] = "Gain 1 [gold]Instinct[/gold] for each Energy you spend.",
         [Prefix + "WOLF_COMMAND_POWER.title"] = "Wolf",
-        [Prefix + "WOLF_COMMAND_POWER.description"] = "Gain 3 [gold]Instinct[/gold] at the end of your turn.",
-        [Prefix + "WOLF_COMMAND_POWER.smartDescription"] = "Gain 3 [gold]Instinct[/gold] at the end of your turn.",
+        [Prefix + "WOLF_COMMAND_POWER.description"] = "Gain 2 [gold]Instinct[/gold] at the end of your turn.",
+        [Prefix + "WOLF_COMMAND_POWER.smartDescription"] = "Gain 2 [gold]Instinct[/gold] at the end of your turn.",
 
         [Prefix + "HAWK_COMMAND_POWER.title"] = "Hawk",
         [Prefix + "HAWK_COMMAND_POWER.description"] = "Gain 1 [gold]Instinct[/gold] whenever you [gold]trigger[/gold] a card. [gold]Commands[/gold] in the Hawk's command slot gain an additional [gold]Replay[/gold] 1 and [gold]Exhaust[/gold].",

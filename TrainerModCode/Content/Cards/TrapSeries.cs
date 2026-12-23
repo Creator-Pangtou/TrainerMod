@@ -23,7 +23,7 @@ using TrainerMod.Systems;
 
 namespace TrainerMod.Content.Cards;
 
-public sealed class HarvestTrainer() : TrainerCard(3, CardType.Skill, CardRarity.Common, TargetType.Self)
+public sealed class HarvestTrainer() : TrainerCard(4, CardType.Skill, CardRarity.Common, TargetType.Self)
 {
     public override bool GainsBlock => true;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger), EnergyHoverTip];
@@ -274,7 +274,7 @@ public sealed class CullTrainer() : TrainerCommandCard(10, CardType.Attack, Card
     public override bool CanTargetOwnBeast => IsUpgraded;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [EnergyHoverTip];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(16, ValueProp.Move), new EnergyVar(1)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandDamageVar(16), new EnergyVar(1)];
     protected override void OnUpgrade()
     {
         AddKeyword(TrainerKeywords.Command);
@@ -295,8 +295,8 @@ public sealed class CullTrainer() : TrainerCommandCard(10, CardType.Attack, Card
     }
     public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
     {
-        if (!IsUpgraded || !beast.IsAlive || beast.CombatState is not { } state) return false;
-        await CreatureCmd.Damage(ctx, state.HittableEnemies.ToList(), DynamicVars.Damage.BaseValue, ValueProp.Move, beast, this, null);
+        if (!IsUpgraded || !beast.IsAlive || beast.CombatState == null) return false;
+        await AttackAsBeast(ctx, beast, null);
         return true;
     }
 }

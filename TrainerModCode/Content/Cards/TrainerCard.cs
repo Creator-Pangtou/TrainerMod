@@ -52,5 +52,10 @@ public abstract class TrainerCommandCard(int cost, CardType type, CardRarity rar
         && card.TargetType is TargetType.Self or TargetType.AllAllies or TargetType.AllEnemies;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [TrainerKeywords.Command];
 
+    internal Creature? PreviewActor { get; set; }
+
+    protected Task AttackAsBeast(PlayerChoiceContext ctx, Creature beast, Creature? target, int hits = 1) =>
+        TrainerMod.Systems.BeastAttack.Execute(ctx, this, beast, target, hits);
+
     public abstract Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth);
 }

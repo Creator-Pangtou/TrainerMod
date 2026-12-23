@@ -7,7 +7,7 @@ namespace TrainerMod;
 /// <summary>
 /// 模组入口。游戏通过 <c>[ModInitializer]</c> 找到并调用 <see cref="Init"/>。
 ///
-/// 这里**只做两件事**：挂 Harmony 补丁、打日志。
+/// 初始化补丁并注册野兽招募奖励。合编时主入口也需调用 BeastRecruitReward.Register()。
 ///  · 模型（角色/卡/能力/遗物/怪物）由 BaseLib 在 `ModelDb.Init` 时自动实例化并注册，
 ///    卡牌归属池靠基类上的 `[Pool]`，**不需要**手工 `AddModelToPool`；
 ///  · 角色进选人列表靠 `CustomCharacterModel` 构造时的 `AddCharacter`，不需要旧代码的 `RosterPatch`。
@@ -23,6 +23,7 @@ public static class ModEntry
         try
         {
             PatchBootstrap.Apply();
+            Content.Relics.BeastRecruitReward.Register();
             Log.Info("[TrainerMod] initializer finished.", 2);
         }
         catch (Exception ex)
