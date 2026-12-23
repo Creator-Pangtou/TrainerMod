@@ -35,16 +35,17 @@ public abstract class TrainerStrike(int cost,int damage, int upgrade) : TrainerC
 
 public sealed class AssaultTrainer() : TrainerStrike(1,4,1)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [.. base.CanonicalVars, new HitCountVar("Hits", 2)];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
-        await Hit(ctx,play,2);
+        await Hit(ctx,play,DynamicVars["Hits"].IntValue);
         await CardPileCmd.Draw(ctx,IsUpgraded ? 2 : 1,Owner);
     }
 }
 
-public sealed class MercilessLash() : TrainerStrike(2,14,0)
+public sealed class MercilessLash() : TrainerStrike(2,14,4)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         await Hit(ctx,play);
@@ -79,9 +80,9 @@ public sealed class HasteTrainer() : TriggerCard(1,CardType.Skill,CardRarity.Unc
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => await CardPileCmd.Draw(ctx,1,Owner);
 }
 
-public sealed class RushTrainer() : TrainerCommandCard(1,CardType.Skill,CardRarity.Uncommon,TargetType.AnyAlly)
+public sealed class RushTrainer() : TrainerCommandCard(1,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct];
     private async Task Resolve(PlayerChoiceContext ctx)
     {
         await InstinctEngine.Random(ctx, Owner, 1);
@@ -95,10 +96,10 @@ public sealed class RushTrainer() : TrainerCommandCard(1,CardType.Skill,CardRari
     }
 }
 
-public sealed class ExcitementTrainer() : TriggerCard(2,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
+public sealed class ExcitementTrainer() : TriggerCard(2,CardType.Skill,CardRarity.Rare,TargetType.Self)
 {
     private int actions;
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Act,HoverTipFactory.FromPower<StrengthPower>()];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, TrainerHoverTips.Command, HoverTipFactory.FromPower<StrengthPower>()];
     internal Task CountAction(PlayerChoiceContext ctx)
     {
         if (++actions < (IsUpgraded ? 2 : 3)) return Task.CompletedTask;
@@ -156,7 +157,7 @@ public sealed class SharpenTrainer() : TrainerCard(1,CardType.Skill,CardRarity.U
         {
             var claw=CombatState.CreateCard<AmbushTrainer>(Owner);
             if(IsUpgraded) CardCmd.Upgrade(claw);
-            claw.EnergyCost.SetThisTurnOrUntilPlayed(0);
+            claw.MakeFreeFromSharpen();
             await CardPileCmd.AddGeneratedCardToCombat(claw,PileType.Hand,Owner);
         }
     }
@@ -207,8 +208,15 @@ public sealed class FeedBeasts() : TrainerCard(1, CardType.Skill, CardRarity.Unc
 public sealed class TakeCoverTrainer() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(6, ValueProp.Move)];
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(2);
+    public override bool GainsBlock => true;
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        new CalculationBaseVar(0),
+        new CalculationExtraVar(6),
+        new CalculatedBlockVar(ValueProp.Move).WithMultiplier((card, _) =>
+            card.CombatState is { } combat ? CountStrong(combat.Creatures) : 0)
+    ];
+    protected override void OnUpgrade() => DynamicVars.CalculationExtra.UpgradeValueBy(2);
 
     internal static int CountStrong(IEnumerable<Creature> creatures) =>
         creatures.Count(c => c.IsAlive && c.GetPowerAmount<StrengthPower>() >= 3);
@@ -216,15 +224,14 @@ public sealed class TakeCoverTrainer() : TrainerCard(1, CardType.Skill, CardRari
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (CombatState == null) return;
-        int count = CountStrong(CombatState.Creatures);
-        for (int i = 0; i < count; i++)
-            await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
+        var block = DynamicVars.CalculatedBlock;
+        await CreatureCmd.GainBlock(Owner.Creature, block.Calculate(null), block.Props, play);
     }
 }
 
 public sealed class SpecialTraining() : ChooseBeast(2,CardType.Power,CardRarity.Rare)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct,TrainerHoverTips.Act];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct, TrainerHoverTips.Beasts, TrainerHoverTips.Command];
     protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
@@ -237,9 +244,11 @@ public sealed class SpecialTraining() : ChooseBeast(2,CardType.Power,CardRarity.
 
 public sealed class ReflexTrainer() : TrainerCard(1,CardType.Power,CardRarity.Rare,TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct,HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Trigger)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct,HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Trigger)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Amount", 1)];
+    protected override void OnUpgrade() => DynamicVars["Amount"].UpgradeValueBy(1);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<ReflexTrainerPower>(ctx,Owner.Creature,IsUpgraded ? 3 : 2,Owner.Creature,this);
+        await PowerCmd.Apply<ReflexTrainerPower>(ctx, Owner.Creature, DynamicVars["Amount"].BaseValue, Owner.Creature, this);
 }
 
 public sealed class PrimalForm() : TrainerCard(3,CardType.Power,CardRarity.Rare,TargetType.Self)

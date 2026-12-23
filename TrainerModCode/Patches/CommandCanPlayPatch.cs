@@ -8,6 +8,7 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Combat;
+using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using TrainerMod.Content.Cards;
 using TrainerMod.Systems;
 
@@ -31,13 +32,13 @@ internal static class CommandCanPlayPatch
     }
 
     internal static bool AllowsDelivery(CardModel card, UnplayableReason reason, Creature? target) =>
-        reason == UnplayableReason.BlockedByHook && card is TrainerCommandCard &&
+        reason == UnplayableReason.BlockedByHook && card is TrainerCommandCard { CanTargetOwnBeast: true } &&
         BeastCommands.IsOwnedBeast(target, card.Owner);
 
     internal static bool CanStart(CardModel card, out UnplayableReason reason, out AbstractModel? preventer)
     {
         if (card.CanPlay(out reason, out preventer)) return true;
-        if (reason != UnplayableReason.BlockedByHook || card is not TrainerCommandCard ||
+        if (reason != UnplayableReason.BlockedByHook || card is not TrainerCommandCard { CanTargetOwnBeast: true } ||
             BeastCommands.GetBeasts(card.Owner).Count == 0) return false;
         reason = UnplayableReason.None;
         preventer = null;
@@ -48,10 +49,35 @@ internal static class CommandCanPlayPatch
         PlayCardAction action)
     {
         if (card.CanPlay(out reason, out preventer)) return true;
-        if (card is not TrainerCommandCard || !AllowsDelivery(card, reason, action.Target)) return false;
+        if (card is not TrainerCommandCard { CanTargetOwnBeast: true } || !AllowsDelivery(card, reason, action.Target)) return false;
         reason = UnplayableReason.None;
         preventer = null;
         return true;
+    }
+}
+
+// 手牌的普通边框与起拖条件一致。保留原生红/金高亮和真正出牌时的限制。
+[HarmonyPatch(typeof(NHandCardHolder), nameof(NHandCardHolder.UpdateCard))]
+internal static class CommandHandHighlightPatch
+{
+    internal static bool CanHighlight(CardModel card) => CommandCanPlayPatch.CanStart(card, out _, out _);
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var canPlay = AccessTools.Method(typeof(CardModel), nameof(CardModel.CanPlay), Type.EmptyTypes);
+        var highlight = AccessTools.Method(typeof(CommandHandHighlightPatch), nameof(CanHighlight));
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(canPlay))
+            {
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = highlight;
+                replaced++;
+            }
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException($"Unexpected hand CanPlay calls: {replaced}");
     }
 }
 
@@ -98,8 +124,8 @@ internal static class CommandTargetCheckPatch
 {
     private static bool Prefix(CardModel __instance, Creature? target, ref bool __result)
     {
-        if (__instance is not TrainerCommandCard card) return true;
-        if (card is AllOutAttack && target == null && CommandTargeting.IsMousePlay(card))
+        if (__instance is not TrainerCommandCard { CanTargetOwnBeast: true } card) return true;
+        if (TrainerCommandCard.UsesSlotDrop(card) && target == null && CommandTargeting.IsMousePlay(card))
             target = UI.CommandSlotBar.CommandDrop(card.Owner);
         if (!BeastCommands.IsOwnedBeast(target, card.Owner)) return true;
 

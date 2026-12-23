@@ -32,7 +32,7 @@ public sealed class HandsOnTrainerPower : LegionPower
         [TrainerHoverTips.Command, HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Trigger)];
 
     internal static bool Qualifies(CardModel card, bool auto, bool first) =>
-        !auto && first && card is TrainerMod.Content.Cards.TrainerCommandCard or TrainerMod.Content.Cards.TriggerCard;
+        !auto && first && card is TrainerMod.Content.Cards.TrainerCommandCard { CanTargetOwnBeast: true } or TrainerMod.Content.Cards.TriggerCard;
 
     public override async Task AfterCardPlayed(PlayerChoiceContext ctx, CardPlay play)
     {
@@ -47,10 +47,11 @@ public sealed class StoneTossPower : LegionPower
 }
 public sealed class ReflexTrainerPower : LegionPower
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct,HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Trigger)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct,HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Trigger)];
 }
 public sealed class FallBackTrainerPower : LegionPower
 {
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     public Creature? Guard {get;set;}
     public override PowerStackType StackType => PowerStackType.Single;
     public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount, ValueProp props, Creature? dealer) =>

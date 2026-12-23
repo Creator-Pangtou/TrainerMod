@@ -53,14 +53,15 @@ public sealed class RendTrainer() : SingleHitCommand(1, 5, 3)
         await PowerCmd.Apply<VulnerablePower>(ctx, target, 1, actor, this);
 }
 
-public sealed class RecklessChargeTrainer() : SingleHitCommand(2, 13, 4)
+public sealed class RecklessChargeTrainer() : SingleHitCommand(2, 11, 4)
 {
     protected override Task BeforeHit(PlayerChoiceContext ctx, Creature actor) =>
-        LegionEffects.Lose(ctx, actor, 2, this);
+        LegionEffects.Lose(ctx, actor, 3, this);
 }
 
-public sealed class ToughHideTrainer() : TrainerCommandCard(1, CardType.Skill, CardRarity.Rare, TargetType.AnyAlly)
+public sealed class ToughHideTrainer() : TrainerCommandCard(1, CardType.Skill, CardRarity.Rare, TargetType.Self)
 {
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     public override IEnumerable<CardKeyword> CanonicalKeywords => [.. base.CanonicalKeywords, CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         [new BlockVar(10, ValueProp.Move), new DynamicVar("Bonus", 10)];

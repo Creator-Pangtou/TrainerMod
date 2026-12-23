@@ -31,6 +31,7 @@ public abstract class LegionPower : TrainerPower
 
 public sealed class PursuitPower : LegionPower
 {
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     public override PowerType Type => PowerType.Debuff;
     public override PowerInstanceType InstanceType => PowerInstanceType.InstancedPerApplier;
     public override decimal ModifyDamageMultiplicative(Creature? target, decimal amount, ValueProp props,
@@ -75,7 +76,7 @@ public sealed class ForelimbPower : LegionPower
 }
 
 public sealed class SwiftOrdersPower : LegionPower {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command,TrainerHoverTips.Instinct];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command,TrainerHoverTips.Beasts,TrainerHoverTips.Instinct];
  }
 
 public sealed class BloodthirstTrainerPower : LegionPower

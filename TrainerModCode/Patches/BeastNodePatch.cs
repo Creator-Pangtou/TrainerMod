@@ -99,6 +99,9 @@ internal static class BeastRemovedPatch
 
             CommandSlotBar.Forget(creature);
             CommandSlotBar.ForgetPosition(creature);
+            if (creature.PetOwner is { } owner && BeastCommands.AsBeast(creature) != null)
+                foreach (var survivor in BeastCommands.GetBeasts(owner))
+                    if (survivor != creature) BeastLayout.ArrangeOne(survivor);
         }
         catch
         {

@@ -20,5 +20,5 @@ public class TrainerKeywords
     public static CardKeyword Trigger;
 
     public static bool IsCommand([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] CardModel? card)
-        => card is Content.Cards.TrainerCommandCard;
+        => card is Content.Cards.TrainerCommandCard { CanTargetOwnBeast: true };
 }

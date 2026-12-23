@@ -15,13 +15,13 @@ using TrainerMod.Systems;
 namespace TrainerMod.Content.Monsters;
 
 /// <summary>
-/// 狼：20 血，1 个指令栏位，**每回合结束时**执行一次指令。
+/// 狼：15 血，每回合结束时获得3点本能。
 ///
 /// 独立版使用狼的 Spine 骨架，保留奥斯提场景作为缺资源时的后备。
 /// </summary>
 public sealed class WolfModel : BeastModel
 {
-    public WolfModel() : base(hp: 20, anchor: BeastAnchor.Ground) { }
+    public WolfModel() : base(hp: 12, anchor: BeastAnchor.Ground) { }
 
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/osty");
 

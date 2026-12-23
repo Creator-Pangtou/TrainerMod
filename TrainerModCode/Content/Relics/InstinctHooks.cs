@@ -22,7 +22,7 @@ using TrainerMod.Content.Cards;
 
 namespace TrainerMod.Content.Relics;
 
-public sealed partial class BoneWhistle
+public partial class BoneWhistle
 {
     public override async Task BeforeSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
     {
@@ -38,13 +38,11 @@ public sealed partial class BoneWhistle
             await CreatureCmd.Damage(ctx,rat,1,ValueProp.Unblockable | ValueProp.Unpowered,rat,null,null);
     }
 
-    public override Task AfterDamageGiven(PlayerChoiceContext ctx, Creature? dealer, DamageResult result,
-        ValueProp props, Creature target, CardModel? source)
+    public override Task AfterCurrentHpChanged(Creature creature, decimal delta)
     {
-        var receiver = result.Receiver;
-        if (receiver.Monster is not BearModel || receiver.PetOwner != Owner ||
-            !props.IsPoweredAttack() || result.UnblockedDamage <= 0) return Task.CompletedTask;
-        return InstinctEngine.Grant(ctx,Owner,c => c == receiver ? 3 : 0);
+        if (delta >= 0 || creature.Monster is not BearModel || creature.PetOwner != Owner || !creature.IsAlive)
+            return Task.CompletedTask;
+        return InstinctEngine.Grant(new BlockingPlayerChoiceContext(), Owner, c => c == creature ? 3 : 0);
     }
 
     public override Task AfterCardGeneratedForCombat(CardModel card, Player? creator) =>
@@ -63,7 +61,7 @@ public sealed partial class BoneWhistle
     public override Task AfterCardPlayed(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Player != Owner) return Task.CompletedTask;
-        int spent = play.Card is TrainerCommandCard && play.IsFirstInSeries ? play.Resources.EnergySpent : 0;
+        int spent = play.Card is TrainerCommandCard { CanTargetOwnBeast: true } && play.IsFirstInSeries ? play.Resources.EnergySpent : 0;
         if (spent == 0) return Task.CompletedTask;
         return InstinctEngine.Grant(ctx,Owner,c => c.Monster is ElephantModel ? spent : 0);
     }
@@ -71,7 +69,7 @@ public sealed partial class BoneWhistle
     public override Task AfterEnergySpent(CardModel card, int amount)
     {
         // 指令的费用在落槽后统一结算，避免大象在替换前执行旧指令。
-        if (card.Owner != Owner || amount <= 0 || card is TrainerCommandCard) return Task.CompletedTask;
+        if (card.Owner != Owner || amount <= 0 || card is TrainerCommandCard { CanTargetOwnBeast: true }) return Task.CompletedTask;
         return InstinctEngine.Grant(new BlockingPlayerChoiceContext(),Owner,c => c.Monster is ElephantModel ? amount : 0);
     }
 }

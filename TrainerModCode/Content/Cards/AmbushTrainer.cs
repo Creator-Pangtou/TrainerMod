@@ -15,9 +15,29 @@ namespace TrainerMod.Content.Cards;
 
 public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, CardRarity.Basic, TargetType.AnyEnemy)
 {
+    private int? sharpenRound;
+    internal void MakeFreeFromSharpen()
+    {
+        sharpenRound = Owner.Creature.CombatState?.RoundNumber;
+        EnergyCost.SetThisTurnOrUntilPlayed(0);
+    }
+
+    internal void ConsumeSharpenOnDelivery()
+    {
+        if (sharpenRound is not { } round || Owner.Creature.CombatState?.RoundNumber != round) return;
+        sharpenRound = null;
+        if (EnergyCost.AfterCardPlayedCleanup()) InvokeEnergyCostChanged();
+    }
+
+    public override Task AfterCardPlayed(PlayerChoiceContext ctx, CardPlay play)
+    {
+        if (play.Card == this) sharpenRound = null;
+        return Task.CompletedTask;
+    }
+
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/unleash.tres");
     protected override IEnumerable<DynamicVar> CanonicalVars =>
-        [new DamageVar(3, ValueProp.Move), new DynamicVar("Hits", 2)];
+        [new DamageVar(3, ValueProp.Move), new HitCountVar("Hits", 2)];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {

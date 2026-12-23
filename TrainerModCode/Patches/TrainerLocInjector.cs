@@ -78,8 +78,8 @@ internal static class TrainerLocInjector
         {
             "rest_site_ui" => new Dictionary<string, string>
             {
-                ["OPTION_TRAINER_LEGION.name"] = chinese ? "管理军团" : "Manage Legion",
-                ["OPTION_TRAINER_LEGION.description"] = chinese ? "选择1至3只野兽上阵。免费，可反复调整，不消耗休息机会。" : "Choose 1 to 3 beasts. Free and repeatable. Does not spend your rest action."
+                ["OPTION_TRAINER_LEGION.name"] = chinese ? "整备" : "Prepare",
+                ["OPTION_TRAINER_LEGION.description"] = chinese ? "选择1至3只野兽上阵，调整前排、中排和后排。免费，可反复调整，不消耗休息机会。" : "Choose 1 to 3 beasts and set their positions. Free and repeatable. Does not spend your rest action."
             },
             "cards" => chinese ? TrainerStrings.CardsZhs : TrainerStrings.CardsEng,
             "relics" => chinese ? TrainerStrings.RelicsZhs : TrainerStrings.RelicsEng,

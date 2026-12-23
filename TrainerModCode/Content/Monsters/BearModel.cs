@@ -14,18 +14,23 @@ using TrainerMod.Systems;
 namespace TrainerMod.Content.Monsters;
 
 /// <summary>
-/// 熊：30 血，**两个指令栏位**，回合结束时**两格各执行一次**。
+/// 熊：20 血，单指令栏。
 ///
-/// BearCommandPower 按奥斯提的规则承受主人未格挡的攻击伤害，溢出伤害由引擎结算。
+/// 熊每次失去生命值时获得本能。
 /// </summary>
 public sealed class BearModel : BeastModel
 {
-    public BearModel() : base(hp: 25, anchor: BeastAnchor.Ground) { }
+    public BearModel() : base(hp: 18, anchor: BeastAnchor.Ground) { }
 
     /// <summary>借原版 `ceremonial_beast`（大型四足兽，体量与熊最接近）。</summary>
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/ceremonial_beast");
 
+#if TRAINER_115
+    // 以脚底为原点等比缩放。站姿高度约 308，脚底比驯兽师低 10，头顶仍高于其 278 的边界。
+    public override float VisualScale => 0.87f;
+#else
     public override float VisualScale => 0.55f;
+#endif
 
     /// <summary>借来的 `ceremonial_beast` 是敌人模型，脸朝左；镜像成朝右。</summary>
 #if !TRAINER_115

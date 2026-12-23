@@ -24,7 +24,7 @@ namespace TrainerMod.Content.Cards;
 
 public sealed class Advance() : TrainerCard(3,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct, TrainerHoverTips.Act];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct, TrainerHoverTips.Beasts];
     protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
         InstinctEngine.Grant(ctx,Owner,_ => 3);

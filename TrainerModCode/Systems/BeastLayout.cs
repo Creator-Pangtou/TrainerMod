@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Godot;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Logging;
@@ -14,49 +13,42 @@ namespace TrainerMod.Systems;
 /// <summary>飞行野兽共用独立的上方站位，地面野兽仍按召唤顺序分配。</summary>
 public static class BeastLayout
 {
-    // Scaled Spine death tracks end this far below the flying anchor.
-    internal const float FlightHeight = 380f;
+    // 鹰的指令栏要低于遗物栏，同时为下方的地面野兽留出血条间距。
+    private const float HawkHeight = 316f;
+    private const float StitchedHeight = 380f;
 
-    internal static Vector2 FlyingOffset(bool hawk, bool paired, bool hasPlayerSlot)
+    internal static Vector2 FlyingOffset(bool hawk, bool paired, bool hasPlayerSlot, bool first = false)
     {
         // Keep the central lane clear for the helm, whip windup and primal command slot.
         float side = hasPlayerSlot ? 192f : paired ? 174f : 152f;
-        return new Vector2(hawk ? -side : side, -FlightHeight);
+        return new Vector2((paired ? first : !hawk) ? side : -side, hawk ? -HawkHeight : -StitchedHeight);
     }
 
     public const string PlayerSlotBarNodeName = "TrainerPlayerCommandSlots";
 
-    // Keep the original row occupied when another beast leaves. Each player owns a separate row.
-    private static readonly ConditionalWeakTable<Creature, Creature?[]> GroundRows = new();
-    private static readonly Vector2[] GroundOffsets =
+    // 地面单独从右向左排列。阵型加成始终按完整队伍的排位结算。
+    internal static Vector2 RankedGround(int index, int count, float left, float right, int elephant)
     {
-        new(-318f, 10f), new(348f, 10f), new(622f, 10f)
-    };
-
-    internal static Vector2? GroundOffset<T>(T?[] row, IReadOnlyList<T> live, T target) where T : class
-    {
-        for (int i = 0; i < row.Length; ++i)
-            if (row[i] is { } occupant && !live.Contains(occupant)) row[i] = null;
-
-        // Allies order is deterministic even when Godot positions the nodes in reverse order.
-        foreach (var pet in live)
-        {
-            if (Array.IndexOf(row, pet) >= 0) continue;
-            int empty = Array.IndexOf(row, null);
-            if (empty < 0) break;
-            row[empty] = pet;
-        }
-        int index = Array.IndexOf(row, target);
-        return index < 0 ? null : GroundOffsets[index];
-    }
-
-    // Increase only the gaps bordering the elephant, preserving summon order.
-    internal static Vector2 ElephantSpacing(Vector2 position, int elephant)
-    {
-        if (elephant == 0 && position == GroundOffsets[0]) position.X -= 82f;
-        if (elephant == 1 && position.X > 0) position.X += 40f;
-        if ((elephant == 1 || elephant == 2) && position.X >= GroundOffsets[2].X) position.X += elephant == 1 ? 92f : 64f;
-        return position;
+        const float gap = 104f;
+        float front = right - (elephant == 0 ? 192f : 144f);
+        float rear = left - (elephant == count-1 ? 192f : 144f);
+        // 多人模式的角色可能贴近中线，此时优先给指令栏和本能数字留出空间。
+        if (right < gap + 48 && left >= count * gap + 48)
+            return new Vector2(-(index+1)*Math.Clamp(rear/count,gap,158f), index switch {0=>40,1=>16,_=>-16});
+        if (count < 3)
+            return index == 0 ? new Vector2(Math.Clamp(front,gap,184f),40)
+                              : new Vector2(-Math.Clamp(rear,gap,268f),16);
+        if (front < 2*gap && left >= 2*gap+48)
+            return index switch {
+                0 => new Vector2(Math.Clamp(front,gap,184f),40),
+                1 => new Vector2(-Math.Clamp(rear/2,gap,184f),16),
+                _ => new Vector2(-Math.Clamp(rear,2*gap,364f),-16)
+            };
+        return index switch {
+            0 => new Vector2(Math.Clamp(front,2*gap,364f),-16),
+            1 => new Vector2(Math.Clamp(front/2,gap,184f),40),
+            _ => new Vector2(-Math.Clamp(rear,gap,268f),16)
+        };
     }
 
     public static NCreature? GetBeastNode(Creature? creature)
@@ -105,30 +97,33 @@ public static class BeastLayout
 
             bool overheadSlot = ownerNode.GetNodeOrNull<Control>(PlayerSlotBarNodeName) != null;
             if (beast.IsDead || beastNode.IsPlayingDeathAnimation) return;
-            var pets = BeastCommands.GetBeasts(owner!);
-            var ground = pets.Where(p => p.Monster is BeastModel { Anchor: not BeastAnchor.Overhead }).ToArray();
-            var row = GroundRows.GetValue(owner!.Creature, _ => new Creature?[GroundOffsets.Length]);
-            var groundPosition = GroundOffset(row, ground, beast);
-            int elephant = Array.FindIndex(row, c => c?.Monster is ElephantModel);
-            // A leftmost elephant needs 400 + 183 units before the player. Move the
-            // formation only by the missing margin, once even if called for each pet.
-            if (elephant == 0 && ownerNode.IsInsideTree())
-            {
-                var canvas = ownerNode.GetGlobalTransformWithCanvas();
-                float unit = canvas.X.Length();
-                if (unit > 0 && canvas.Origin.X > 0 && canvas.Origin.X < 600f * unit)
-                    ownerNode.Position += new Vector2(600f - canvas.Origin.X / unit, 0);
-            }
+            var lane = BeastCommands.GetBeasts(owner!)
+                .Where(p => p.Monster is BeastModel other && other.Anchor == model.Anchor)
+                .OrderBy(p => BeastCommands.GetCommandPower(p)?.Rank is > 0 and var rank ? rank : 4)
+                .ToArray();
+            int index = Array.IndexOf(lane, beast);
+            if (index < 0) return;
             Vector2 offset;
             if (model.Anchor == BeastAnchor.Overhead)
             {
-                bool paired = pets.Any(p => p != beast && p.Monster is BeastModel { Anchor: BeastAnchor.Overhead });
-                offset = FlyingOffset(model is HawkModel, paired, overheadSlot);
+                offset = FlyingOffset(model is HawkModel, lane.Length > 1, overheadSlot, index == 0);
             }
             else
             {
-                if (groundPosition is not { } position) return;
-                offset = ElephantSpacing(position, elephant);
+                // 使用相同画布坐标系测量屏幕边缘和中线，不移动玩家或缩放野兽。
+                float left = 480f, right = 480f;
+                if (ownerNode.IsInsideTree())
+                {
+                    var canvas = ownerNode.GetGlobalTransformWithCanvas();
+                    float unit = canvas.X.Length();
+                    var viewport = ownerNode.GetViewportRect();
+                    if (unit > 0 && viewport.Size.X > 0 && canvas.Origin.X > viewport.Position.X)
+                    {
+                        left = (canvas.Origin.X - viewport.Position.X) / unit;
+                        right = (viewport.GetCenter().X - canvas.Origin.X) / unit;
+                    }
+                }
+                offset = RankedGround(index, lane.Length, left, right, Array.FindIndex(lane, p => p.Monster is ElephantModel));
             }
 
             beastNode.Position = ownerNode.Position + offset;

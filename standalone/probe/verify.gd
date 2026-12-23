@@ -1,11 +1,17 @@
 extends SceneTree
 func _init():
     if not ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[0]): quit(1); return
+    for relic in ["bone_whistle", "bone_horn"]:
+        for part in [relic, relic + "_outline", "big/" + relic]:
+            var icon = load("res://TrainerMod/images/relics/" + part + ".png")
+            var side = 256 if part.begins_with("big/") else 128
+            if not icon or icon.get_size() != Vector2(side, side): quit(12); return
+            print(part, " ", icon.get_size())
     for asset in ["wolf.atlas", "wolf.spine-json"]:
         if not FileAccess.file_exists("res://TrainerMod/wolf/" + asset): quit(10); return
     for image in ["wolf", "strike", "howl"]:
         if not load("res://TrainerMod/wolf/images/" + image + ".png"): quit(11); return
-    for entry in ["card_portraits/trainer/strike_trainer","card_portraits/trainer/defend_trainer","charui/trainer/big_energy","charui/trainer/text_energy","charui/trainer/energy_counter"]:
+    for entry in ["card_portraits/trainer/strike_trainer","card_portraits/trainer/defend_trainer","charui/trainer/big_energy","charui/trainer/text_energy","charui/trainer/energy_counter","charui/trainer/beast_team"]:
         var tex = load("res://TrainerMod/images/" + entry + ".png")
         if not tex or tex.get_width() <= 0: quit(2); return
         print(entry," ",tex.get_size())

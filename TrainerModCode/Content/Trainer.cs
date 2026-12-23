@@ -17,7 +17,7 @@ namespace TrainerMod.Content;
 /// ## 为什么继承 <see cref="PlaceholderCharacterModel"/> 而不是原版 <c>CharacterModel</c>
 ///  · 构造时 `CustomContentDictionary.AddCharacter(this)` 自动进角色列表 —— 不再需要旧代码那个
 ///    往 `ModelDb.AllCharacters` 里塞人的 `RosterPatch`（全局补丁，合并进主模组时要删）。
-///  · 战斗模型 / 选人立绘 / 商店 / 休息处 / 多人手型 / 音效全部借一位原版角色，
+///  · 独立版使用专属战斗、选人、商店和休息处美术，多人手型也使用专属贴图，音效沿用原版角色，
 ///    只要改 <see cref="PlaceholderID"/> 一处，不用再写"把路径里的 trainer 替换成 necrobinder"
 ///    那种全局字符串补丁（旧 `AssetRedirect` 会波及其它模组）。
 ///
@@ -43,6 +43,13 @@ public sealed class Trainer : PlaceholderCharacterModel
     public override string CustomIconTexturePath => SelectDir + "character_icon.png";
     public override string CustomIconOutlineTexturePath => SelectDir + "character_icon_outline.png";
     public override string CustomIconPath => ResourceRoot + "/scenes/char_icon_trainer.tscn";
+    private const string HandDir = ResourceRoot + "/images/hands/";
+    public override string CustomArmPointingTexturePath => HandDir + "point.png";
+    public override string CustomArmRockTexturePath => HandDir + "rock.png";
+    public override string CustomArmScissorsTexturePath => HandDir + "scissors.png";
+    public override string CustomArmPaperTexturePath => HandDir + "paper.png";
+    public override string CustomMerchantAnimPath => ResourceRoot + "/scenes/trainer_merchant.tscn";
+    public override string CustomRestSiteAnimPath => ResourceRoot + "/scenes/trainer_rest_site.tscn";
     public override string CustomCharacterSelectBg => ResourceRoot + "/scenes/char_select_bg_trainer.tscn";
 #else
     internal const string ResourceRoot = StS2Mod.StS2ModCode.MainFile.ResPath;
@@ -56,7 +63,7 @@ public sealed class Trainer : PlaceholderCharacterModel
 
     protected override CharacterModel? UnlocksAfterRunAs => null;
 
-    public override int StartingHp => 66;
+    public override int StartingHp => 60;
 
     public override int StartingGold => 99;
 

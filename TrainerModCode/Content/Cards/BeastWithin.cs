@@ -34,21 +34,12 @@ public sealed class BeastWithin : TrainerCommandCard
         new PowerVar<DexterityPower>(2m),
     ];
 
-    public BeastWithin() : base(2, CardType.Power, CardRarity.Uncommon, TargetType.AnyAlly) { }
+    public BeastWithin() : base(2, CardType.Power, CardRarity.Uncommon, TargetType.Self) { }
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/devour_life.tres");
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        Creature? target = cardPlay.Target;
-
-        //拖到自己野兽身上 = 交付（不立即生效）。
-        if (BeastCommands.IsOwnedBeast(target, Owner))
-        {
-            await BeastCommands.Deliver(choiceContext, Owner, target!, this);
-            return;
-        }
-
         await GrantTo(choiceContext, Owner.Creature);
     }
 

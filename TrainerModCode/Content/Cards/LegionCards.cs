@@ -36,13 +36,13 @@ internal static class LegionEffects
     public static TrainerCommandCard? RandomCommand(Player player, ModelId? exclude = null)
     {
         var pool = ModelDb.CardPool<TrainerCardPool>().AllCards.OfType<TrainerCommandCard>()
-            .Where(c => c.Id != exclude).ToList();
+            .Where(c => c.CanTargetOwnBeast && c.Id != exclude).ToList();
         var model = player.RunState.Rng.CombatCardGeneration.NextItem(pool);
         return model == null ? null : player.Creature.CombatState?.CreateCard(model, player) as TrainerCommandCard;
     }
 }
 
-public sealed class WoundedBeast() : TrainerCommandCard(1, CardType.Skill, CardRarity.Common, TargetType.AnyAlly)
+public sealed class WoundedBeast() : TrainerCommandCard(1, CardType.Skill, CardRarity.Common, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
 
@@ -75,11 +75,11 @@ public sealed class SharpClaw() : TrainerCard(0, CardType.Attack, CardRarity.Com
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>(IsUpgraded);
 
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(2, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(2, ValueProp.Move), new HitCountVar("Hits", 2)];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target == null || CombatState == null) return;
-        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(play.Target).WithHitCount(2).Execute(ctx);
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(play.Target).WithHitCount(DynamicVars["Hits"].IntValue).Execute(ctx);
         if (CombatState == null) return;
         var card = CombatState.CreateCard<AmbushTrainer>(Owner);
         if (IsUpgraded) CardCmd.Upgrade(card);
@@ -122,19 +122,18 @@ public sealed class SurveyField() : TriggerCard(1, CardType.Skill, CardRarity.Un
 
 public sealed class SpurBeast() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.AnyAlly)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, HoverTipFactory.FromPower<DexterityPower>()];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
 
     public override bool CanTargetOwnBeast => true;
     internal bool CanSpur(Creature? target) => target is { IsAlive: true } && (target.Monster is BeastModel || BeastCommands.GetCommandPower(target) is PrimalFormPower)
         && target.Side == Owner.Creature.Side && target.CombatState == Owner.Creature.CombatState;
-    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<DexterityPower>(2)];
-    protected override void OnUpgrade() => DynamicVars.Dexterity.UpgradeValueBy(1);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Cards", 3)];
+    protected override void OnUpgrade() => DynamicVars["Cards"].UpgradeValueBy(1);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target is not { } beast || !CanSpur(beast)) return;
         await LegionEffects.Lose(ctx, beast, 3, this);
-        if (beast.IsAlive) await PowerCmd.Apply<DexterityPower>(ctx, beast, DynamicVars.Dexterity.BaseValue, Owner.Creature, this);
+        if (Owner.Creature.IsAlive) await CardPileCmd.Draw(ctx, DynamicVars["Cards"].IntValue, Owner);
     }
 }
 
@@ -164,7 +163,7 @@ public sealed class ForelimbTraining() : TrainerCard(1, CardType.Power, CardRari
 
 public sealed class SwiftOrders() : TrainerCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command, TrainerHoverTips.Instinct];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command, TrainerHoverTips.Beasts, TrainerHoverTips.Instinct];
         protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
         await PowerCmd.Apply<SwiftOrdersPower>(ctx, Owner.Creature, IsUpgraded ? 4 : 3, Owner.Creature, this);
 }

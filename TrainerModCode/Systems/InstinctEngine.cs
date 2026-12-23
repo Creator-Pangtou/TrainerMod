@@ -62,6 +62,7 @@ internal static class InstinctEngine
     private sealed class CombatData
     {
         public int LastDelivery = -1;
+        public int Triggers;
         public readonly ActionQueue<Creature> Queue = new();
     }
     private static readonly ConditionalWeakTable<object,CombatData> Data = new();
@@ -88,7 +89,10 @@ internal static class InstinctEngine
 
     private static bool Ready(Creature c) =>
         c.IsAlive && !CombatManager.Instance.IsOverOrEnding &&
-        BeastCommands.GetCommandPower(c) is { } slot && slot.Instinct >= slot.Threshold &&
+        BeastCommands.GetCommandPower(c) is { } slot && CanExecute(slot);
+
+    internal static bool CanExecute(BeastCommandPower slot) =>
+        slot.Instinct >= slot.Threshold &&
         slot.Peek(0)?.LiveCard?.Pile?.Type == CommandPile.CommandPileType;
 
     public static Task Grant(PlayerChoiceContext ctx, Player owner, Func<Creature,int> points)
@@ -120,7 +124,7 @@ internal static class InstinctEngine
         if (beast.IsAlive && beast.Monster is StitchedModel stitched) await stitched.ChangeCommand(owner);
         if (beast.Monster is TurtleModel && owner.Creature.CombatState is { } combat)
             foreach (var ally in combat.Allies.Where(a => a.IsAlive).ToList())
-                await PowerCmd.Apply<DexterityPower>(ctx, ally, 1, beast, null);
+                await CreatureCmd.GainBlock(ally, 2, MegaCrit.Sts2.Core.ValueProps.ValueProp.Unpowered, null);
         await Grant(ctx, owner, c => c != beast && c.Monster is LionModel ? 2 : 0);
         foreach (var card in owner.PlayerCombatState.AllCards.OfType<ExcitementTrainer>().ToList())
             await card.CountAction(ctx);
@@ -144,10 +148,21 @@ internal static class InstinctEngine
     }
 
     internal static int TriggerGain(BeastCommandPower? power, int selectedBonus) =>
-        (power is HawkCommandPower ? 3 : 0) + selectedBonus;
+        (power is HawkCommandPower ? 1 : 0) + selectedBonus;
+
+    internal static int TriggerCount(Player player) => player.PlayerCombatState == null ? 0 : State(player).Triggers;
+
+    internal static void RecordTrigger(Player player)
+    {
+        State(player).Triggers++;
+        foreach (var card in player.PlayerCombatState!.Hand.Cards.OfType<HarvestTrainer>().ToArray())
+            card.InvokeEnergyCostChanged();
+    }
 
     internal static Task Triggered(PlayerChoiceContext ctx, Player player)
     {
+        if (player.PlayerCombatState == null) return Task.CompletedTask;
+        RecordTrigger(player);
         int reflex = Amount<ReflexTrainerPower>(player);
         var beasts = BeastCommands.GetBeasts(player);
         var chosen = reflex > 0 && beasts.Count > 0 ? player.RunState.Rng.CombatTargets.NextItem(beasts) : null;

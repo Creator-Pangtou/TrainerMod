@@ -54,12 +54,12 @@ public abstract class LegionBeast(int hp, float size, BeastAnchor anchor = Beast
 
 }
 
-public sealed class RatModel() : LegionBeast(10, 0.52f)
+public sealed class RatModel() : LegionBeast(6, 0.52f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<RatCommandPower>().ToMutable();
 }
 
-public sealed class TurtleModel() : LegionBeast(16, 0.8f)
+public sealed class TurtleModel() : LegionBeast(15, 0.8f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<TurtleCommandPower>().ToMutable();
 
@@ -90,19 +90,19 @@ public sealed class StitchedModel() : LegionBeast(15, 0.93f, BeastAnchor.Overhea
     }
 }
 
-public sealed class FoxModel() : LegionBeast(12, 0.72f)
+public sealed class FoxModel() : LegionBeast(10, 0.72f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<FoxCommandPower>().ToMutable();
 
 }
 
-public sealed class LionModel() : LegionBeast(20, 1.12f)
+public sealed class LionModel() : LegionBeast(15, 1.12f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<LionCommandPower>().ToMutable();
 
 }
 
-public sealed class ElephantModel() : LegionBeast(30, 1.25f)
+public sealed class ElephantModel() : LegionBeast(20, 1.25f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<ElephantCommandPower>().ToMutable();
 

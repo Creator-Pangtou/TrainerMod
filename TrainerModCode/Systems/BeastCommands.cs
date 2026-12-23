@@ -144,23 +144,15 @@ public static class BeastCommands
         await InstinctEngine.Delivered(choiceContext, owner, beast, spent, replaced);
     }
 
-    internal static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast)
+    internal static int ExecutionCount(CardModel card) => 1 + card.GetEnchantedReplayCount();
+
+    internal static (string trigger, float delay) CommandAnimation(Creature beast, CardType type)
     {
-        const int index = 0;
-        var power = GetCommandPower(beast);
-        var combatState = owner?.Creature?.CombatState;
-        if (owner == null || power == null || combatState == null) return false;
-
-        var slot = power.Get(index);
-        if (slot == null || slot.IsEmpty) return false;
-
-        if (!IsOwnedBeast(beast, owner) || slot.LiveCard is not TrainerCommandCard live
-            || live.Pile?.Type != CommandPile.CommandPileType) return false;
-
-        int repeats = 1 + live.GetEnchantedReplayCount();
-        bool isPowerCard = live.Type == CardType.Power;
-        bool exhausts = live.Keywords.Contains(CardKeyword.Exhaust) || live.ExhaustOnNextPlay;
-
+        // 原始形态仍然使用角色的动画和动作时长。
+        if (beast.Player is { } player)
+            return type is CardType.Skill or CardType.Power
+                ? ("Cast", player.Character.CastAnimDelay)
+                : ("Attack", player.Character.AttackAnimDelay);
         // One cue per command, including multi-hit cards. Delivery alone never triggers it.
 #if TRAINER_115
         (float attack, float spell) = beast.Monster switch
@@ -174,17 +166,39 @@ public static class BeastCommands
             TurtleModel => (.56f, .73f),
             _ => (.2f, 0f)
         };
-        bool isSpell = spell > 0 && live.Type is CardType.Skill or CardType.Power;
-        await CreatureCmd.TriggerAnim(beast, isSpell ? "Cast" : "Attack", isSpell ? spell : attack);
+        bool isSpell = spell > 0 && type is CardType.Skill or CardType.Power;
+        return (isSpell ? "Cast" : "Attack", isSpell ? spell : attack);
 #else
         if (beast.Monster is WolfModel)
         {
-            bool cast = live.Type is CardType.Skill or CardType.Power;
-            await CreatureCmd.TriggerAnim(beast, cast ? "Cast" : "Attack", cast ? 0.55f : 0.43f);
+            bool cast = type is CardType.Skill or CardType.Power;
+            return (cast ? "Cast" : "Attack", cast ? 0.55f : 0.43f);
         }
         else
-            await CreatureCmd.TriggerAnim(beast, "Attack", 0.2f);
+            return ("Attack", 0.2f);
 #endif
+    }
+
+    internal static async Task<bool> ExecuteSlot(PlayerChoiceContext choiceContext, Player owner, Creature beast)
+    {
+        const int index = 0;
+        var power = GetCommandPower(beast);
+        var combatState = owner?.Creature?.CombatState;
+        if (owner == null || power == null || combatState == null) return false;
+
+        var slot = power.Get(index);
+        if (slot == null || slot.IsEmpty) return false;
+
+        if (!IsOwnedBeast(beast, owner) || slot.LiveCard is not TrainerCommandCard live
+            || live.Pile?.Type != CommandPile.CommandPileType) return false;
+
+        int repeats = ExecutionCount(live);
+        bool isPowerCard = live.Type == CardType.Power;
+        bool exhausts = live.Keywords.Contains(CardKeyword.Exhaust) || live.ExhaustOnNextPlay;
+
+        CommandSlotBar.ShowExecuting(live);
+        var (trigger, delay) = CommandAnimation(beast, live.Type);
+        await CreatureCmd.TriggerAnim(beast, trigger, delay);
         for (int r = 0; r < repeats; r++)
         {
             // 期间触发牌可能离槽，或野兽死亡。不能执行或移走后来替换的新指令。

@@ -75,7 +75,7 @@ internal static class BeastLighting
             return new Vector2(136*Mathf.Cos(theta), 94+21*Mathf.Sin(theta));
         }).ToArray();
         mark.AddChild(new Line2D { Points = oval, Closed = true, Width = 4, DefaultColor = new Color("ffdf69"), Antialiased = true });
-        var badge = new Polygon2D {
+        var badge = new Polygon2D { Name = "Badge",
             Position = new Vector2(0, -177), Color = new Color("ffda68"),
             Polygon = [new(-76,0),new(-58,-21),new(58,-21),new(76,0),new(58,21),new(-58,21)]
         };
@@ -83,7 +83,7 @@ internal static class BeastLighting
         badge.AddChild(new Line2D { Points = [new(-52,-1),new(-45,7),new(-32,-8)], Width = 5,
             DefaultColor = new Color("442815"), Antialiased = true });
         var label = new Label {
-            Text = new LocString("cards", TrainerStrings.Prefix+"TEAM.active").GetRawText(),
+            Name = "Rank",
             Position = new Vector2(-30,-21), Size = new Vector2(92,42),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
@@ -92,6 +92,43 @@ internal static class BeastLighting
         label.AddThemeFontSizeOverride("font_size", 24);
         label.AddThemeColorOverride("font_color", new Color("402311"));
         badge.AddChild(label);
+        var bonus = new Label {
+            Name="Bonus", Position=new Vector2(-139,163), Size=new Vector2(278,36),
+            HorizontalAlignment=HorizontalAlignment.Center, MouseFilter=Control.MouseFilterEnum.Ignore
+        };
+        bonus.AddThemeFontOverride("font",font);
+        bonus.AddThemeFontSizeOverride("font_size",21);
+        bonus.AddThemeColorOverride("font_color",new Color("ffdf86"));
+        bonus.AddThemeConstantOverride("outline_size",6);
+        mark.AddChild(bonus);
+    }
+
+    internal static Button SwapButton()
+    {
+        var button = new Button {
+            Size=new Vector2(60,50), PivotOffset=new Vector2(30,25),
+            MouseFilter=Control.MouseFilterEnum.Stop, MouseDefaultCursorShape=Control.CursorShape.PointingHand,
+            FocusMode=Control.FocusModeEnum.None, ZIndex=12,
+            TooltipText=new LocString("cards",TrainerStrings.Prefix+"TEAM.swap").GetRawText()
+        };
+        foreach(var state in new[]{"normal","hover","pressed"})
+        {
+            var box = new StyleBoxFlat {
+                BgColor = new Color(state=="hover"?"3e423a":"192429"),
+                BorderColor = new Color(state=="normal"?"b48d4c":"ffe7a1")
+            };
+            box.SetBorderWidthAll(2);
+            box.SetCornerRadiusAll(14);
+            button.AddThemeStyleboxOverride(state,box);
+        }
+        // 两支相反的箭头共用一个点击区，不依赖字体是否包含特殊字符。
+        foreach(bool right in new[]{true,false})
+            button.AddChild(new Polygon2D {
+                Position=new Vector2(30,right?18:32), Rotation=right?0:Mathf.Pi,
+                Color=new Color("ffdf87"),
+                Polygon=[new(-17,-2.5f),new(6,-2.5f),new(6,-8),new(18,0),new(6,8),new(6,2.5f),new(-17,2.5f)]
+            });
+        return button;
     }
 }
 #endif

@@ -54,6 +54,20 @@ internal static class BeastRecruitment
         __instance.GetNode<Control>("%InspectPrompt").Hide();
     }
 
+    internal static void AddIdle(Node2D stage, BeastChoice choice)
+    {
+        var (id, scale, flying) = Art(choice);
+        BeastLighting.Add(stage, choice, flying);
+        var sprite = (Node2D)ClassDB.Instantiate("SpineSprite").AsGodotObject();
+        stage.AddChild(sprite);
+        sprite.Call("set_skeleton_data_res", CombatVisuals.Skeleton(id));
+        sprite.Position = new Vector2(0, flying ? 28 : 94);
+        sprite.Scale = Vector2.One * scale;
+        var state = sprite.Call("get_animation_state").AsGodotObject();
+        if (state?.Call("set_animation", "idle_loop", true, 0).AsGodotObject() == null)
+            throw new InvalidOperationException("Missing idle for " + id);
+    }
+
     internal static bool Present(NGridCardHolder[] holders, Font font, bool team)
     {
         var stages = new List<Node2D>();
@@ -62,11 +76,10 @@ internal static class BeastRecruitment
             foreach (var holder in holders)
             {
                 var choice = (BeastChoice)holder.CardModel!;
-                var (id, scale, flying) = Art(choice);
+                var flying = Art(choice).Flying;
                 var stage = new Node2D { Name = Stage };
                 stages.Add(stage);
                 holder.AddChild(stage);
-                BeastLighting.Add(stage, choice, flying);
                 if (team) BeastLighting.AddTeamMark(stage, font);
                 stage.AddChild(new Sprite2D {
                     Position = new Vector2(0, 93),
@@ -76,14 +89,7 @@ internal static class BeastRecruitment
                         Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(.5f,.5f), FillTo = new Vector2(1,.5f)
                     }
                 });
-                var sprite = (Node2D)ClassDB.Instantiate("SpineSprite").AsGodotObject();
-                stage.AddChild(sprite);
-                sprite.Call("set_skeleton_data_res", CombatVisuals.Skeleton(id));
-                sprite.Position = new Vector2(0, flying ? 28 : 94);
-                sprite.Scale = Vector2.One * scale;
-                var state = sprite.Call("get_animation_state").AsGodotObject();
-                if (state?.Call("set_animation", "idle_loop", true, 0).AsGodotObject() == null)
-                    throw new InvalidOperationException("Missing idle for " + id);
+                AddIdle(stage, choice);
                 var name = new Label {
                     Text = new LocString("cards", Key(choice) + ".title").GetRawText(),
                     Position = new Vector2(-165, 113), Size = new Vector2(330, 52),
@@ -134,8 +140,8 @@ internal static class BeastTraitTip
         var tips = new List<IHoverTip> {
             new HoverTip(new LocString("cards", key + ".title"), new LocString("cards", key + ".description"), null)
         };
-        if (choice is BearChoice) tips.Add(HoverTipFactory.FromPower<DieForYouPower>());
-        NHoverTipSet.CreateAndShow(__instance, tips)?.SetAlignmentBelow(stage.ToGlobal(new Vector2(-165, 174)));
+        if (choice.DraftRank >= 0) tips.Add(TrainerMod.Content.TrainerHoverTips.Position(choice.DraftRank+1));
+        NHoverTipSet.CreateAndShow(__instance, tips)?.SetAlignmentBelow(stage.ToGlobal(new Vector2(-165, choice.DraftRank >= 0 ? 206 : 174)));
         return false;
     }
 }

@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.ValueProps;
+using TrainerMod.Content.Cards;
+using TrainerMod.Content.Powers;
+using TrainerMod.Keywords;
+using TrainerMod.Systems;
+
+namespace TrainerMod.Content.Powers;
+
+public sealed class MusterTrainerPower : LegionPower
+{
+    private bool active;
+    public override PowerStackType StackType => PowerStackType.Single;
+    public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+    public override Task AfterEnergyReset(Player player)
+    {
+        if (player == Owner.Player) active = true;
+        return Task.CompletedTask;
+    }
+    public override bool ShouldPlay(CardModel card, AutoPlayType autoPlayType) =>
+        !active || card.Owner != Owner.Player || card.Type != CardType.Attack;
+    public override async Task AfterSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (active && side == CombatSide.Player && participants.Contains(Owner))
+            await PowerCmd.Remove(this);
+    }
+}
+
+public sealed class NatureTrainerPower : LegionPower
+{
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, TrainerHoverTips.Instinct];
+    public override Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player) =>
+        player == Owner.Player ? InstinctEngine.Grant(ctx, player, _ => Amount) : Task.CompletedTask;
+}
+
+public sealed class SetTrapsTrainerPower : LegionPower
+{
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger)];
+
+    // 取样池属于驯兽师，创建出的战斗牌属于当前持有者。
+    internal static IEnumerable<TriggerCard> Candidates(IEnumerable<CardModel> cards) =>
+        MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(cards).OfType<TriggerCard>();
+
+    internal CardModel CreateForHolder(ICombatState combat, TriggerCard model) =>
+        combat.CreateCard(model, Owner.Player!);
+
+    public override async Task BeforeSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
+    {
+        if (side != CombatSide.Player || Owner.Player is not { } player || !participants.Contains(Owner)
+            || Owner.CombatState is not { } combat) return;
+        var pool = Candidates(ModelDb.CardPool<TrainerCardPool>().AllCards).Where(c => c.IsAllowedInRun(player.RunState)).ToList();
+        if (pool.Count == 0) return;
+        var added = new List<CardPileAddResult>();
+        for (int i = 0; i < Amount && Owner.IsAlive && !CombatManager.Instance.IsOverOrEnding; i++)
+        {
+            var model = player.RunState.Rng.CombatCardGeneration.NextItem(pool);
+            if (model == null) break;
+            var card = CreateForHolder(combat, model);
+            var result = await CardPileCmd.AddGeneratedCardToCombat(card, PileType.Discard, player);
+            if (result.success && card.Pile?.Type == PileType.Discard) added.Add(result);
+        }
+        if (added.Count == 0 || !LocalContext.IsMe(player) || CombatManager.Instance.IsOverOrEnding) return;
+        var style = added.Count <= 5 ? CardPreviewStyle.HorizontalLayout : CardPreviewStyle.MessyLayout;
+        CardCmd.PreviewCardPileAdd(added, 1.2f, style);
+        await Cmd.Wait(1f);
+    }
+}

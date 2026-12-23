@@ -20,6 +20,7 @@ export_credentials.cfg
 *.pfx
 .env*
 *.import
+!standalone/game/TrainerMod/images/charui/trainer/beast_team.png.import
 *.gd.uid
 .DS_Store
 Thumbs.db

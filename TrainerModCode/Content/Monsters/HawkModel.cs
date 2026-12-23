@@ -26,7 +26,7 @@ namespace TrainerMod.Content.Monsters;
 /// </summary>
 public sealed class HawkModel : BeastModel
 {
-    public HawkModel() : base(hp: 15, anchor: BeastAnchor.Overhead) { }
+    public HawkModel() : base(hp: 10, anchor: BeastAnchor.Overhead) { }
 
     /// <summary>借原版小鸟 `byrdpip`（会跟随玩家的飞行单位）。</summary>
     public override string? CustomVisualPath => SceneHelper.GetScenePath("creature_visuals/byrdpip");

@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using BaseLib.Abstracts;
+using MegaCrit.Sts2.Core.ValueProps;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Powers;
@@ -87,8 +88,30 @@ public abstract class BeastCommandPower : TrainerPower
     private State S => GetInternalData<State>();
 
     public int SlotCount => 1;
+    internal int Rank { get; private set; }
+    private bool Enhanced { get; set; }
+    internal int StartingMaxHp => Rank == 1 && Enhanced ? 6 : 0;
+    internal int StartingStrength => Rank == 3 ? (Enhanced ? 2 : 1) : 0;
+    internal void AssignRank(int rank, bool enhanced = false)
+    {
+        if (Rank != 0 || rank is < 1 or > 3) return;
+        Rank = rank;
+        Enhanced = enhanced;
+        if (rank == 2) Instinct += enhanced ? 4 : 2;
+        S.Version++;
+    }
+
+    public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount,
+        ValueProp props, Creature? dealer)
+    {
+        if (Rank != 1 || target != Owner?.PetOwner?.Creature || !Owner.IsAlive ||
+            !props.IsPoweredAttack() || System.Linq.Enumerable.Any(target.Powers,
+                p => p is FallBackTrainerPower { Guard.IsAlive: true })) return target;
+        return Owner;
+    }
     public int Instinct { get; internal set; }
-    public int Threshold { get; internal set; } = 3;
+    internal const int DefaultThreshold = 3;
+    public int Threshold { get; internal set; } = DefaultThreshold;
     internal bool TrySpend()
     {
         if (Instinct < Threshold) return false;
@@ -97,7 +120,8 @@ public abstract class BeastCommandPower : TrainerPower
     }
 
     protected override System.Collections.Generic.IEnumerable<MegaCrit.Sts2.Core.HoverTips.IHoverTip> ExtraHoverTips =>
-        [TrainerHoverTips.Instinct, TrainerHoverTips.Act];
+        Rank == 0 ? [TrainerHoverTips.Instinct, TrainerHoverTips.Beasts] :
+        [TrainerHoverTips.Position(Rank, Enhanced), TrainerHoverTips.Instinct, TrainerHoverTips.Beasts];
 
     public int Version => S.Version;
 
@@ -127,6 +151,8 @@ public abstract class BeastCommandPower : TrainerPower
         var slots = S.Slots;
         if (index < 0 || index >= slots.Length) return;
         slots[index]?.DetachHawk();
+        // 已按手牌费用扣费。先用掉磨利的免费机会，再让指令栏复制卡面。
+        if (slot?.LiveCard is TrainerMod.Content.Cards.AmbushTrainer claw) claw.ConsumeSharpenOnDelivery();
         slots[index] = slot;
         if (this is HawkCommandPower) slot?.AttachHawk();
         S.Version++;

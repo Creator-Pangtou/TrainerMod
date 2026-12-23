@@ -47,7 +47,9 @@ public abstract class TrainerCard(int cost, CardType type, CardRarity rarity, Ta
 public abstract class TrainerCommandCard(int cost, CardType type, CardRarity rarity, TargetType target)
     : TrainerCard(cost, type, rarity, target)
 {
-    public sealed override bool CanTargetOwnBeast => true;
+    public override bool CanTargetOwnBeast => true;
+    public static bool UsesSlotDrop(CardModel card) => card is TrainerCommandCard { CanTargetOwnBeast: true }
+        && card.TargetType is TargetType.Self or TargetType.AllAllies or TargetType.AllEnemies;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [TrainerKeywords.Command];
 
     public abstract Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth);

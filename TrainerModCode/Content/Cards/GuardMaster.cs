@@ -14,8 +14,7 @@ namespace TrainerMod.Content.Cards;
 /// <summary>
 /// 护主：1 费技能（指令）。驯兽师获得 4(6) 点格挡。
 ///
-/// `TargetType.AnyAlly` 是为了能拖到野兽身上交付；空放时补丁会把目标设成自己，
-/// 走"获得格挡"分支。
+/// 直接打出获得格挡，拖到己方指令栏才交付。
 /// </summary>
 public sealed class GuardMaster : TrainerCommandCard
 {
@@ -23,18 +22,10 @@ public sealed class GuardMaster : TrainerCommandCard
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/defend_necrobinder.tres");
 
-    public GuardMaster() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.AnyAlly) { }
+    public GuardMaster() : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self) { }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        Creature? target = cardPlay.Target;
-
-        if (BeastCommands.IsOwnedBeast(target, Owner))
-        {
-            await BeastCommands.Deliver(choiceContext, Owner, target!, this);
-            return;
-        }
-
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
     }
 

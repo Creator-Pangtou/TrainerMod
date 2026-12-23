@@ -30,7 +30,7 @@ namespace TrainerMod.UI;
 ///  · 每只野兽一个**普通 `Control` 挂件**，放在静态字典里（`Widgets` / `SlotByWidget` / `BeastByWidget`…）；
 ///  · 挂件根节点 `MouseFilter = Stop` —— **必须能收鼠标事件**，`MouseEntered/Exited`
 ///    用来弹卡牌提示、并把自己作为拖拽目标报给 `NTargetManager`；
-///  · 60×84 **圆角虚线框**（像素级画成 `ImageTexture`），有指令时叠一张迷你卡；
+///  · 68×95 **圆角虚线框**（像素级画成 `ImageTexture`），有指令时叠一张迷你卡；
 ///  · 拖牌悬停时把该格虚线框换成绿色；
 ///  · 位置从野兽的 `Hitbox` 推导（`Position.X + Size.X/2` / `Position.Y`），缓存进 `WidgetPositions`；
 ///  · 迷你卡先记进 `PendingCards`，**入树后** `UpdateVisuals(None, Normal)` 刷新一次再显示
@@ -46,14 +46,17 @@ internal static class CommandSlotBar
 {
     public const string NodeName = "TrainerCommandSlots";
 
-    private const float SlotWidth = 60f;
-    private const float SlotHeight = 84f;
+    private const float SlotWidth = 68f;
+    private const float SlotHeight = 95f;
     private const float SlotGap = 8f;
 
-    /// <summary>槽顶边离野兽 Hitbox 顶边再往上多少。</summary>
+    // 本能读数放在框外，保留卡框本身作为拖放区域和飞牌定位基准。
+    private const float MeterGap = 2f;
+    private const float MeterHeight = 28f;
+    private const float MeterTop = SlotHeight + MeterGap;
     private const float GapAboveHitbox = 8f;
 
-    private const float MiniCardWidth = 52f;
+    private const float MiniCardWidth = 59f;
 
     private static readonly Color HighlightColor = new(0.35f, 1f, 0.45f, 1f);
 
@@ -117,6 +120,7 @@ internal static class CommandSlotBar
                     WidgetPositions[beast] = cached;
                 }
                 existing.Position = cached;
+                UpdateMeter(beast);
                 return;
             }
 
@@ -346,10 +350,13 @@ internal static class CommandSlotBar
             SetMeter(label,p);
     }
 
-    private static void SetMeter(Label label, BeastCommandPower power)
+    internal static string MeterText(BeastCommandPower? power) =>
+        $"{power?.Instinct ?? 0}/{power?.Threshold ?? BeastCommandPower.DefaultThreshold}";
+
+    private static void SetMeter(Label label, BeastCommandPower? power)
     {
-        label.Text = $"{power.Instinct}/{power.Threshold}";
-        label.Modulate = power.Instinct >= power.Threshold ? new Color("ffd567") : new Color("a4f4ed");
+        label.Text = MeterText(power);
+        label.Modulate = power != null && power.Instinct >= power.Threshold ? new Color("ffd567") : new Color("a4f4ed");
     }
 
     private static Control BuildWidget(Creature beast, int slots)
@@ -406,16 +413,36 @@ internal static class CommandSlotBar
             NotifyTargeting(widget, hovered: false);
         };
 
-        if (power != null)
+        // AddPet 会先创建空栏，再挂载指令状态。无论时序如何都要保留读数节点。
+        var meter = new Label
         {
-            var meter = new Label { Name="Instinct", Position=new Vector2(-14,-29), Size=new Vector2(rowWidth+28,28),
-                HorizontalAlignment=HorizontalAlignment.Center, MouseFilter=Control.MouseFilterEnum.Ignore };
-            meter.AddThemeFontSizeOverride("font_size",20);
-            meter.AddThemeConstantOverride("outline_size",6);
-            meter.AddThemeColorOverride("font_outline_color",Colors.Black);
-            SetMeter(meter,power);
-            widget.AddChild(meter);
-        }
+            Name = "Instinct",
+            Position = new Vector2(-14f, MeterTop),
+            Size = new Vector2(rowWidth + 28f, MeterHeight),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        meter.AddThemeFontSizeOverride("font_size", 20);
+        meter.AddThemeConstantOverride("outline_size", 6);
+        meter.AddThemeColorOverride("font_outline_color", Colors.Black);
+        SetMeter(meter, power);
+        // 点数独立响应悬停，避免沿用上方指令牌的预览和拖放行为。
+        meter.MouseEntered += () =>
+        {
+            if (NPlayerHand.Instance is { InCardPlay: true } || NTargetManager.Instance is { IsInSelection: true })
+                return;
+            HideTip(widget);
+            if (power is { Rank: > 0 })
+                NHoverTipSet.CreateAndShow(meter, new List<IHoverTip> {
+                    TrainerMod.Content.TrainerHoverTips.Instinct, TrainerMod.Content.TrainerHoverTips.Position(power.Rank)
+                }, HoverTipAlignment.Right);
+            else
+                NHoverTipSet.CreateAndShow(meter, TrainerMod.Content.TrainerHoverTips.Instinct, HoverTipAlignment.Right);
+        };
+        meter.MouseExited += () => HideTip(meter);
+        meter.TreeExiting += () => HideTip(meter);
+        widget.AddChild(meter);
         return widget;
     }
 
@@ -529,7 +556,7 @@ internal static class CommandSlotBar
         }
 
         float rowWidth = RowWidth(slots);
-        return new Vector2(centerX - rowWidth * 0.5f, topY - SlotHeight - GapAboveHitbox);
+        return new Vector2(centerX - rowWidth * 0.5f, topY - MeterTop - MeterHeight - GapAboveHitbox);
     }
 
     // ───────────────────────── 提示与目标 ─────────────────────────
@@ -629,6 +656,41 @@ internal static class CommandSlotBar
         return null;
     }
 
+    // 使用战斗中央的原生卡牌容器。展示副本不进牌堆，不触发打出或生成事件。
+    internal static void ShowExecuting(TrainerCommandCard live)
+    {
+        NCard? preview = null;
+        try
+        {
+            if (NCombatRoom.Instance?.Ui?.CardPreviewContainer is not { } container ||
+                !container.IsInsideTree() || live.ClonePreservingMutability() is not CardModel copy) return;
+            preview = NCard.Create(copy, ModelVisibility.Visible);
+            if (preview == null) return;
+            // 连续执行时只保留当前指令，避免多张旧指令把新牌挤出屏幕中央。
+            const string previewName = "TrainerExecutingCommand";
+            if (container.GetNodeOrNull<NCard>(previewName) is { } previous)
+            {
+                container.RemoveChild(previous);
+                previous.QueueFree();
+            }
+            preview.Name = previewName;
+            preview.MouseFilter = Control.MouseFilterEnum.Ignore;
+            container.AddChild(preview);
+            preview.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
+            var tween = preview.CreateTween();
+            tween.TweenProperty(preview, "scale", Vector2.One * .85f, .12).From(Vector2.One * .45f)
+                .SetEase(Tween.EaseType.Out).SetTrans(Tween.TransitionType.Cubic);
+            tween.TweenInterval(.48);
+            tween.TweenProperty(preview, "modulate:a", 0f, .16);
+            tween.TweenCallback(Callable.From(preview.QueueFree));
+        }
+        catch (Exception e)
+        {
+            if (GodotObject.IsInstanceValid(preview)) preview!.QueueFree();
+            Log.Warn($"[TrainerMod] command preview unavailable: {e.Message}", 2);
+        }
+    }
+
     private static void NotifyTargeting(Control widget, bool hovered)
     {
         try
@@ -637,7 +699,7 @@ internal static class CommandSlotBar
             if (manager == null) return;
 
             var card = Patches.CommandTargeting.DraggedCard;
-            if (card is AllOutAttack && Patches.CommandTargeting.IsMousePlay(card))
+            if (card != null && TrainerCommandCard.UsesSlotDrop(card) && Patches.CommandTargeting.IsMousePlay(card))
             {
                 SetHighlight(widget, hovered && BeastCommands.IsOwnedBeast(GetBeastForWidget(widget), card.Owner));
                 return;
