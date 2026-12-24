@@ -60,6 +60,7 @@ public sealed class WoundedBeast() : TrainerCommandCard(1, CardType.Skill, CardR
 
 public sealed class SelfBind() : TrainerCard(1, CardType.Skill, CardRarity.Common, TargetType.Self)
 {
+    public override bool GainsBlock => true;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<TangledPower>()];
 
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(11, ValueProp.Move)];
@@ -74,7 +75,7 @@ public sealed class SelfBind() : TrainerCard(1, CardType.Skill, CardRarity.Commo
 public sealed class GatherStrengthTrainer() : TrainerCommandCard(1, CardType.Skill, CardRarity.Common, TargetType.Self)
 {
     public override bool GainsBlock => true;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(2, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandBlockVar(2)];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>(IsUpgraded);
     protected override void OnUpgrade() { }
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => Resolve(Owner.Creature, play);
@@ -109,12 +110,14 @@ public sealed class SharpClaw() : TrainerCard(0, CardType.Attack, CardRarity.Com
 
 public sealed class Pursuit() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.AnyEnemy)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Turns", 2)];
+    protected override void OnUpgrade() => DynamicVars["Turns"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target is not { } target || CombatState == null) return;
-        await PowerCmd.Apply<PursuitPower>(ctx, target, IsUpgraded ? 3 : 2, Owner.Creature, this);
+        await PowerCmd.Apply<PursuitPower>(ctx, target, DynamicVars["Turns"].IntValue, Owner.Creature, this);
     }
 }
 
@@ -172,17 +175,21 @@ public sealed class Countermeasure() : TrainerCard(1, CardType.Skill, CardRarity
 
 public sealed class ForelimbTraining() : TrainerCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("ExtraHits", 1)];
+    protected override void OnUpgrade() => DynamicVars["ExtraHits"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>();
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<ForelimbPower>(ctx, Owner.Creature, IsUpgraded ? 2 : 1, Owner.Creature, this);
+        await PowerCmd.Apply<ForelimbPower>(ctx, Owner.Creature, DynamicVars["ExtraHits"].IntValue, Owner.Creature, this);
 }
 
 public sealed class SwiftOrders() : TrainerCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Instinct", 3)];
+    protected override void OnUpgrade() => DynamicVars["Instinct"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command, TrainerHoverTips.Beasts, TrainerHoverTips.Instinct];
-        protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<SwiftOrdersPower>(ctx, Owner.Creature, IsUpgraded ? 4 : 3, Owner.Creature, this);
+    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
+        await PowerCmd.Apply<SwiftOrdersPower>(ctx, Owner.Creature, DynamicVars["Instinct"].IntValue, Owner.Creature, this);
 }
 
 public sealed class BloodthirstTrainer() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
@@ -197,11 +204,12 @@ public sealed class BloodthirstTrainer() : TrainerCard(1, CardType.Skill, CardRa
 
 public sealed class WatchFire() : TrainerCard(1, CardType.Power, CardRarity.Rare, TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Amount", 1)];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.Static(StaticHoverTip.Block)];
 
     protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<WatchFirePower>(ctx, Owner.Creature, 1, Owner.Creature, this);
+        await PowerCmd.Apply<WatchFirePower>(ctx, Owner.Creature, DynamicVars["Amount"].BaseValue, Owner.Creature, this);
 }
 
 public sealed class PrimalWildness() : TriggerCard(1, CardType.Power, CardRarity.Ancient, TargetType.Self)

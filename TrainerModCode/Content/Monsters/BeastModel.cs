@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Linq;
 using BaseLib.Abstracts;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
@@ -78,8 +79,11 @@ public abstract class BeastModel(int hp, BeastAnchor anchor) : CustomPetModel(tr
 #endif
         bool wasRemovalPrevented, float deathAnimLength)
     {
-        // AfterDeath 向所有监听者广播，其他生物死亡时保留本兽的指令。
-        if (creature != Creature || wasRemovalPrevented) return Task.CompletedTask;
+        if (wasRemovalPrevented) return Task.CompletedTask;
+        // 每只在场野兽只响应自己的主人。原生 Kill 负责死亡动画、移除和死亡钩子。
+        if (creature.IsDead && IsOwnedBy(creature.Player) && Creature.PetOwner?.Creature == creature)
+            return CreatureCmd.Kill(Creature, force: true);
+        if (creature != Creature) return Task.CompletedTask;
         var power = Systems.BeastCommands.GetCommandPower(Creature);
         return power == null
             ? Task.CompletedTask

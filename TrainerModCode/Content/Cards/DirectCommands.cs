@@ -61,10 +61,11 @@ public sealed class RecklessChargeTrainer() : SingleHitCommand(2, 11, 4)
 
 public sealed class ToughHideTrainer() : TrainerCommandCard(1, CardType.Skill, CardRarity.Rare, TargetType.Self)
 {
+    public override bool GainsBlock => true;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     public override IEnumerable<CardKeyword> CanonicalKeywords => [.. base.CanonicalKeywords, CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars =>
-        [new BlockVar(10, ValueProp.Move), new DynamicVar("Bonus", 10)];
+        [new CommandBlockVar(10), new BeastBlockBonusVar(10)];
     protected override void OnUpgrade() => DynamicVars["Bonus"].UpgradeValueBy(5);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);

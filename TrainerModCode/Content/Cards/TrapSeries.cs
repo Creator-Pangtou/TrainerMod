@@ -28,7 +28,7 @@ public sealed class HarvestTrainer() : TrainerCard(4, CardType.Skill, CardRarity
 {
     public override bool GainsBlock => true;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger), EnergyHoverTip];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(12, ValueProp.Move), new EnergyVar(1)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(10, ValueProp.Move), new EnergyVar(1)];
     protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(3);
     public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
     {
@@ -55,7 +55,7 @@ public abstract class TriggerGuard(int cost, CardRarity rarity, int block, int e
     : TriggerCard(cost, CardType.Skill, rarity, TargetType.Self)
 {
     public override bool GainsBlock => true;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(block, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerBlockVar(block)];
     protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(extra);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
@@ -101,13 +101,15 @@ public sealed class TailwindTrainer() : TriggerGuard(2, CardRarity.Common, 6, 3)
 
 public sealed class QuicksandTrainer() : IntentTrap(2, CardRarity.Common, TargetType.AnyEnemy)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Weak", 1)];
+    protected override void OnUpgrade() => DynamicVars["Weak"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<WeakPower>()];
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
     internal override bool Matches(MonsterModel monster) => monster.IntendsToAttack;
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target is { IsAlive:true } target)
-            await PowerCmd.Apply<WeakPower>(ctx, target, IsUpgraded ? 2 : 1, Owner.Creature, this);
+            await PowerCmd.Apply<WeakPower>(ctx, target, DynamicVars["Weak"].IntValue, Owner.Creature, this);
     }
 }
 
@@ -184,7 +186,7 @@ public sealed class VolleyTrainer() : TrainerCard(1, CardType.Attack, CardRarity
 public sealed class LandMineTrainer() : TriggerCard(3, CardType.Attack, CardRarity.Common, TargetType.AllEnemies)
 {
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(10, ValueProp.Move)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(10)];
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4);
 
     internal bool EnteredDiscard(CardModel card, PileType oldPileType) =>
@@ -237,7 +239,7 @@ public sealed class FeastTrainer() : TrainerCard(1, CardType.Skill, CardRarity.U
 public sealed class BoulderTrapTrainer() : TriggerCard(2, CardType.Attack, CardRarity.Uncommon, TargetType.RandomEnemy)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(5, ValueProp.Move), new PowerVar<StrengthPower>(1)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(5), new PowerVar<StrengthPower>(1)];
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3);
     private bool initialEntry;
     public override async Task BeforeCombatStart()

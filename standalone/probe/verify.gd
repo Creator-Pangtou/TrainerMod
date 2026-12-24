@@ -1,6 +1,22 @@
 extends SceneTree
 func _init():
     if not ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[0]): quit(1); return
+    # Game over outside combat calls SetAnimation("die") on a fresh skeleton.
+    var trainer = JSON.parse_string(FileAccess.get_file_as_string("res://TrainerMod/trainer/trainer.spine-json"))
+    if not trainer or trainer.get("animations", {}).get("die", {}).is_empty():
+        push_error("Missing trainer game-over animation: die")
+        quit(18); return
+    var whistle = load("res://TrainerMod/sounds/trainer_select.wav") as AudioStreamWAV
+    if not whistle or whistle.loop_mode != AudioStreamWAV.LOOP_DISABLED or not is_equal_approx(whistle.get_length(), 2.5):
+        quit(16); return
+    print("Trainer select whistle: ", whistle.get_length(), " s")
+    var growl = load("res://TrainerMod/sounds/trainer_transition.wav") as AudioStreamWAV
+    if not growl or growl.loop_mode != AudioStreamWAV.LOOP_DISABLED or not is_equal_approx(growl.get_length(), 1.1):
+        quit(17); return
+    print("Trainer wolf growl: ", growl.get_length(), " s")
+    var transition = load("res://TrainerMod/transitions/trainer.tres") as ShaderMaterial
+    if not transition or not transition.shader or transition.get_shader_parameter("threshold") != 0.0:
+        quit(15); return
     for relic in ["bone_whistle", "bone_horn", "giant_collar"]:
         for part in [relic, relic + "_outline", "big/" + relic]:
             var icon = load("res://TrainerMod/images/relics/" + part + ".png")

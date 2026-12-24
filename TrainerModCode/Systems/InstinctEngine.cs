@@ -63,6 +63,8 @@ internal static class InstinctEngine
     {
         public int LastDelivery = -1;
         public int Triggers;
+        public int ActionTurn = -1;
+        public int Actions;
         public readonly ActionQueue<Creature> Queue = new();
     }
     private static readonly ConditionalWeakTable<object,CombatData> Data = new();
@@ -121,6 +123,7 @@ internal static class InstinctEngine
         CommandSlotBar.UpdateMeter(beast);
         if (!await BeastCommands.ExecuteSlot(ctx, owner, beast)) return false;
         if (CombatManager.Instance.IsOverOrEnding || owner.PlayerCombatState == null) return true;
+        RecordAction(owner);
         if (beast.IsAlive && beast.Monster is StitchedModel stitched) await stitched.ChangeCommand(owner);
         if (beast.Monster is TurtleModel && owner.Creature.CombatState is { } combat)
             foreach (var ally in combat.Allies.Where(a => a.IsAlive).ToList())
@@ -149,6 +152,24 @@ internal static class InstinctEngine
 
     internal static int TriggerGain(BeastCommandPower? power, int selectedBonus) =>
         (power is HawkCommandPower ? 1 : 0) + selectedBonus;
+
+    // 一次行动可能执行多次指令，后发只在整次行动成功时减费一次。
+    internal static int ActionsThisTurn(Player player)
+    {
+        if (player.PlayerCombatState is not { } combat) return 0;
+        var data = State(player);
+        return data.ActionTurn == combat.TurnNumber ? data.Actions : 0;
+    }
+
+    internal static void RecordAction(Player player)
+    {
+        var combat = player.PlayerCombatState!;
+        var data = State(player);
+        data.Actions = ActionsThisTurn(player) + 1;
+        data.ActionTurn = combat.TurnNumber;
+        foreach (var card in combat.Hand.Cards.OfType<FollowUpTrainer>().ToArray())
+            card.InvokeEnergyCostChanged();
+    }
 
     internal static int TriggerCount(Player player) => player.PlayerCombatState == null ? 0 : State(player).Triggers;
 

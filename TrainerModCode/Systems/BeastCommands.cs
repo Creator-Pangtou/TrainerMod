@@ -108,14 +108,9 @@ public static class BeastCommands
         // 一张牌的交付只发生一次，重放留给野兽执行。
         if (card.Pile?.Type == CommandPile.CommandPileType) return;
         const int index = 0;
-        // 旧指令回手（await，不用补间驱动逻辑）
+        // 摘掉旧指令的栏位效果，但让实体牌留在指令堆，直到新牌落位。
         var old = power.Take(index);
         bool replaced = old?.LiveCard?.Pile?.Type == CommandPile.CommandPileType;
-        if (old?.LiveCard != null)
-        {
-            await CardPileCmd.Add(old.LiveCard, PileType.Hand, CardPilePosition.Top, null, false);
-            PlayReturnToHandAnim(old.LiveCard);
-        }
 
         //⚠️ **先写槽，再搬牌**：牌飞向哪一格是由 `CommandPile.GetTargetPosition` 按
         //   "这张牌现在躺在谁的格子里"算出来的。先搬牌的话槽里还没有它，
@@ -132,15 +127,29 @@ public static class BeastCommands
         {
             // 兜底：没能放进指令堆就别留在虚空里。
             Log.Warn($"[TrainerMod] failed to move {card.Id.Entry} into CommandPile", 2);
-            // 旧牌已经回手，不能再把同一实例挂回指令栏。
-            power.Set(index, null);
+            // 交付失败时旧牌还在指令堆，恢复原栏位（包括鹰的临时效果）。
+            power.Set(index, old?.LiveCard?.Pile?.Type == CommandPile.CommandPileType ? old : null);
             CommandSlotBar.Refresh(beast);
             await CardCmd.Exhaust(choiceContext, card, false, false);
             return;
         }
 
-        //照搬原实现：牌先飞 0.85 秒，槽内容再切换（纯 UI 计时）。
-        CommandSlotBar.DelayRefresh(beast, 0.85f);
+        const float flightSeconds = 0.85f;
+        if (replaced && old?.LiveCard is { } outgoing)
+        {
+            // Add 只启动飞牌特效。回手留在出牌流程中，不能由本地 UI 回调搬牌。
+            await Cmd.Wait(flightSeconds);
+            CommandSlotBar.Refresh(beast);
+            if (outgoing.Pile?.Type == CommandPile.CommandPileType)
+            {
+                await CardPileCmd.Add(outgoing, PileType.Hand, CardPilePosition.Top, null, false);
+                if (outgoing.Pile?.Type == PileType.Hand) PlayReturnToHandAnim(outgoing);
+            }
+        }
+        else
+        {
+            CommandSlotBar.DelayRefresh(beast, flightSeconds);
+        }
         await InstinctEngine.Delivered(choiceContext, owner, beast, spent, replaced);
     }
 

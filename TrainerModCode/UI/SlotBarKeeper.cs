@@ -20,18 +20,19 @@ public partial class SlotBarKeeper : Node
 
     private double _scanTimer;
 
-    public override void _Ready()
-    {
-        SetProcess(true);
-    }
-
     public static void EnsureInstalled(Node? room)
     {
         try
         {
             if (room == null || !GodotObject.IsInstanceValid(room)) return;
             if (room.GetNodeOrNull<SlotBarKeeper>(NodeName) != null) return;
-            room.AddChild(new SlotBarKeeper { Name = NodeName });
+            var keeper = new SlotBarKeeper { Name = NodeName };
+            room.AddChild(keeper);
+            // The standalone build references GodotSharp without Godot's script generators.
+            // Subscribe explicitly so dragging works even while NTargetManager is idle.
+            var tree = room.GetTree();
+            tree.ProcessFrame += keeper.Tick;
+            keeper.TreeExiting += () => tree.ProcessFrame -= keeper.Tick;
         }
         catch (Exception e)
         {
@@ -39,8 +40,9 @@ public partial class SlotBarKeeper : Node
         }
     }
 
-    public override void _Process(double delta)
+    private void Tick()
     {
+        double delta = GetProcessDeltaTime();
         CommandSlotBar.UpdateTargetFrames(delta);
         _scanTimer += delta;
         if (_scanTimer < 0.5) return;

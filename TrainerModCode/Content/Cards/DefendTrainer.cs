@@ -12,6 +12,7 @@ namespace TrainerMod.Content.Cards;
 /// <summary>防御（驯兽师）。1 费技能，获得 5(8) 点格挡。非指令牌。</summary>
 public sealed class DefendTrainer : TrainerCard
 {
+    public override bool GainsBlock => true;
     protected override HashSet<CardTag> CanonicalTags => [CardTag.Defend];
 
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(5m, ValueProp.Move)];

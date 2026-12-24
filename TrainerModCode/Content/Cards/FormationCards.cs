@@ -98,7 +98,7 @@ public sealed class ShedTailTrainer() : TrainerCard(1, CardType.Skill, CardRarit
 public sealed class TimedDynamiteTrainer() : TriggerCard(99, CardType.Attack, CardRarity.Rare, TargetType.AllEnemies)
 {
     private const int Interval = 20;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(40, ValueProp.Move), new DynamicVar("Remaining", Interval)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(40), new DynamicVar("Remaining", Interval)];
     protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(10);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {

@@ -1,4 +1,7 @@
 using System.Numerics;
+using TestCreature = MegaCrit.Sts2.Core.Entities.Creatures.Creature;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Commands;
 using Tangled = MegaCrit.Sts2.Core.Models.Powers.TangledPower;
 using System.Reflection;
@@ -74,9 +77,11 @@ Console.WriteLine("PASS: formation layout at four widths and swap button center"
 // Check the actual display variables as well as the values used for resolution.
 void CheckCombatText(CardModel card, string key, bool upgraded)
 {
-    if(card.Type is not (CardType.Attack or CardType.Skill))return;
+    if(card.DynamicVars.TryGetValue("Block",out _) || card.DynamicVars.TryGetValue("CalculatedBlock",out _))
+        Check(card.GainsBlock,key+" missing block metadata");
     foreach(var loc in new[]{TrainerStrings.CardsZhs,TrainerStrings.CardsEng}){
         var desc=loc[key+".description"].Replace("[gold]","").Replace("[/gold]","");
+        Check(!System.Text.RegularExpressions.Regex.IsMatch(desc,@"\{IfUpgraded:show:\d"), key+" literal upgrade amount");
         Check(!System.Text.RegularExpressions.Regex.IsMatch(desc,
             @"(?:\d+|\{IfUpgraded:[^{}]+\})\s*(?:点(?:伤害|格挡)|damage\b|Block\b)|伤害\d+次|damage (?:twice|\d+ times)"),key+" literal combat value");
         foreach(string name in new[]{"Damage","Block","Hits","CalculatedDamage","CalculatedBlock"})
@@ -92,15 +97,30 @@ void CheckCombatText(CardModel card, string key, bool upgraded)
             Check(loc[key+".description"].Contains("{"+name+":diff()}"),key+" unbound "+name);
     }
     switch(card){
-        case StrikeTrainer or BlastTrap: Stat("Damage",6,9);break;
+        case StrangleTrainer: Stat("Damage",10,10);Stat("Multiplier",2,3);break;
+        case FollowUpTrainer: Stat("Damage",11,15);break;
+        case RoarTrainer: Stat("Damage",10,12);break;
+        case StrikeTrainer: Stat("Damage",6,9);break;
+        case BlastTrap: Stat("Damage",5,7);break;
         case AmbushTrainer: Stat("Damage",3,3);Stat("Hits",2,3);break;
         case SharpClaw: Stat("Damage",2,2);Stat("Hits",2,2);break;
-        case AssaultTrainer: Stat("Damage",4,5);Stat("Hits",2,2);break;
-        case MercilessLash: Stat("Damage",14,18);break;
+        case AssaultTrainer: Stat("Damage",4,5);Stat("Hits",2,2);Stat("Cards",1,2);break;
+        case MercilessLash: Stat("Damage",14,18);Stat("Instinct",1,2);break;
+        case QuicksandTrainer: Stat("Weak",1,2);break;
+        case RushTrainer: Stat("Cards",2,3);break;
+        case SurvivalTrainer: Stat("Bonus",2,3);break;
+        case StoneToss: Stat("Amount",4,6);break;
+        case PrimalForm: Stat("Instinct",3,4);break;
+        case DeathTrap: Stat("Amount",1,2);break;
+        case Pursuit: Stat("Turns",2,3);break;
+        case ForelimbTraining: Stat("ExtraHits",1,2);break;
+        case SwiftOrders: Stat("Instinct",3,4);break;
+        case IceTrap: Stat("StrengthLoss",3,4);break;
+        case WatchFire: Stat("Amount",1,1);break;
         case TripwireHook: Stat("Damage",8,11);break;
         case RendTrainer: Stat("Damage",5,8);break;
         case RecklessChargeTrainer: Stat("Damage",11,15);break;
-        case ChainTrap: Stat("Damage",4,6);Stat("Block",4,6);break;
+        case ChainTrap: Stat("Damage",4,5);Stat("Block",4,5);break;
         case VolleyTrainer:
             Check(card.DynamicVars.CalculationBase.IntValue==5,key);
             Stat("ExtraDamage",2,3);
@@ -128,7 +148,7 @@ void CheckCombatText(CardModel card, string key, bool upgraded)
         case TimedDynamiteTrainer: Stat("Damage",40,50);break;
         case ToughHideTrainer: Stat("Block",10,10);Stat("Bonus",10,15);break;
         case TakeCoverTrainer: Stat("CalculationExtra",6,8);break;
-        case HarvestTrainer: Stat("Block",12,15);break;
+        case HarvestTrainer: Stat("Block",10,13);break;
         case PatienceTrainer: Stat("Block",12,16);break;
         case TailwindTrainer: Stat("Block",6,9);break;
         case PreparedTrainer: Stat("Block",8,10);break;
@@ -158,6 +178,10 @@ foreach(var t in cards){
         continue;
     }
     ordinary++;
+    if (card is InspireTrainer or RoarTrainer)
+        Check(TrainerCommandCard.UsesSlotDrop(card) && card.IsValidTarget(null), key+" command and direct play");
+    if (card is StrangleTrainer) Check(card.Keywords.Contains(CardKeyword.Exhaust),key+" exhaust");
+    if (card is BattleFuryTrainer) Check(card.MultiplayerConstraint==CardMultiplayerConstraint.SingleplayerOnly,key+" singleplayer");
     if(card is AllOutAttack){
         Check(TrainerCommandCard.UsesSlotDrop(card) && card.TargetType==TargetType.AllAllies && card.IsValidTarget(null),"All Out Attack must play without a target");
         Check(TrainerCard.CanTargetBeasts(card) && card.DynamicVars.Strength.BaseValue==2,key);
@@ -215,19 +239,21 @@ foreach(var t in cards){
         Check(TrainerCard.CanTargetBeasts(card) && card.DynamicVars.Strength.BaseValue==3,key);
     }
     if(card is RendTrainer)Check(card.DynamicVars.Damage.IntValue==8,key);
+    if(card is ScavengeTrainer)Check(card.Keywords.Contains(CardKeyword.Innate),key+" innate");
+    if(card is BattleFuryTrainer)Check(card.Keywords.Contains(CardKeyword.Retain),key+" retain");
     if(card is RecklessChargeTrainer)Check(card.DynamicVars.Damage.IntValue==15,key);
     if(card is ToughHideTrainer plusHide)Check(plusHide.BeastBlock==25 && plusHide.DynamicVars.Block.IntValue==10,key);
     if(card is ReflexTrainer)Check(card.DynamicVars["Amount"].IntValue==2,key);
     if(card is HandsOnTrainer)Check(card.DynamicVars["Amount"].IntValue==3,key);
     if(card is HasteTrainer)Check(card.EnergyCost.GetWithModifiers((CostModifiers)0)==0,key);
 }
-Check(choices.Count==10 && ordinary==70,"pool counts");
-Console.WriteLine("PASS: 70 upgrades, 10 non-generatable roster options, bilingual card keys");
+Check(choices.Count==10 && ordinary==76,"pool counts");
+Console.WriteLine("PASS: 76 upgrades, 10 non-generatable roster options, bilingual card keys");
 foreach(var t in types.Where(t=>typeof(BeastModel).IsAssignableFrom(t)&&!t.IsAbstract)){
     ModelDb.Inject(t);
     var beast=(BeastModel)ModelDb.GetById<MonsterModel>(ModelDb.GetId(t));
     var hp=beast switch { WolfModel=>12, HawkModel or FoxModel=>10, StitchedModel or TurtleModel or LionModel=>15,
-        BearModel=>18, ElephantModel=>20, RabbitModel=>8, RatModel=>7, _=>0 };
+        BearModel=>18, ElephantModel=>20, RabbitModel=>8, RatModel=>8, _=>0 };
     var key=TrainerStrings.Prefix+t.Name.Replace("Model","").ToUpperInvariant()+"_CHOICE.description";
     Check(TrainerStrings.CardsZhs[key].Contains($"拥有{hp}点生命值") && TrainerStrings.CardsEng[key].Contains($"\n{hp} HP."),t.Name+" HP descriptions");
     Check(beast.MinInitialHp==hp && beast.MaxInitialHp==hp,t.Name+" HP");
@@ -460,6 +486,20 @@ var handBattle = new MegaCrit.Sts2.Core.Combat.CombatState();
 body.CombatState=handBattle;
 ((List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)handBattle.Allies).Add(body);
 var emptyWolf=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<WolfModel>().ToMutable(),body.Side,null);
+var attacker=ModelDb.Monster<WolfModel>().ToMutable();
+var nextMove=AccessTools.Property(typeof(MonsterModel),nameof(MonsterModel.NextMove));
+var sandTrap=ModelDb.Card<QuicksandTrainer>();
+var iceTrap=ModelDb.Card<IceTrap>();
+nextMove.SetValue(attacker,new MoveState("SINGLE",_=>Task.CompletedTask,new SingleAttackIntent(12)));
+Check(TrapIntentDisplay.NeedsRefresh(attacker,[sandTrap]) &&
+    !TrapIntentDisplay.NeedsRefresh(attacker,[iceTrap]),"single hit only defers for quicksand");
+nextMove.SetValue(attacker,new MoveState("MULTI",_=>Task.CompletedTask,new MultiAttackIntent(7,3)));
+Check(TrapIntentDisplay.NeedsRefresh(attacker,[iceTrap]) &&
+    TrapIntentDisplay.NeedsRefresh(attacker,[sandTrap,iceTrap]) &&
+    !TrapIntentDisplay.NeedsRefresh(attacker,[]),"multi-hit traps and no traps");
+nextMove.SetValue(attacker,new MoveState("OTHER",_=>Task.CompletedTask,new DefendIntent()));
+Check(!TrapIntentDisplay.NeedsRefresh(attacker,[sandTrap,iceTrap,ModelDb.Card<SnareTrap>()]),"non-attack intent unchanged");
+Console.WriteLine("PASS: trap intent visibility for single, multi-hit and non-attack moves");
 AccessTools.Field(emptyWolf.GetType(),"_petOwner").SetValue(emptyWolf,owner);
 emptyWolf.CombatState=handBattle;
 var shedTail = ModelDb.Card<ShedTailTrainer>().ToMutable();
@@ -587,6 +627,9 @@ Check(flank.AtEdge([flank]) && flank.AtEdge([flank,claw]) && flank.AtEdge([claw,
 Console.WriteLine("PASS: Flank edges, Dynamite shuffle and energy carry");
 var chainInDiscard=ModelDb.Card<ChainTrap>().ToMutable();
 var chainInDraw=ModelDb.Card<ChainTrap>().ToMutable();
+var chainCounter=(ChainTrap)ModelDb.Card<ChainTrap>().ToMutable();
+Check(Enumerable.Range(1,6).Where(_=>chainCounter.RecordTrigger()).SequenceEqual(new[]{3,6}),
+    "Chain Trap fires every third qualifying trigger");
 chainInDiscard.Owner=owner;
 chainInDraw.Owner=owner;
 ((List<CardModel>)discard.Cards).Add(chainInDiscard);
@@ -634,6 +677,27 @@ var ironclad=System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObje
 AccessTools.Field(owner.GetType(),"<Character>k__BackingField").SetValue(foreign,ironclad);
 var foreignBody=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(foreign,75,75);
 AccessTools.Field(owner.GetType(),"<Creature>k__BackingField").SetValue(foreign,foreignBody);
+var killPet = AccessTools.Method(typeof(CreatureCmd),nameof(CreatureCmd.Kill),[typeof(TestCreature),typeof(bool)]);
+var captureKill = AccessTools.Method(typeof(OfflinePetDeath),nameof(OfflinePetDeath.Capture));
+harmony.Patch(killPet,prefix:new HarmonyMethod(captureKill));
+try {
+    var pets = new[]{new TestCreature(ModelDb.Monster<WolfModel>().ToMutable(),body.Side,null),
+        new TestCreature(ModelDb.Monster<BearModel>().ToMutable(),body.Side,null),
+        new TestCreature(ModelDb.Monster<HawkModel>().ToMutable(),body.Side,null),
+        new TestCreature(ModelDb.Monster<RatModel>().ToMutable(),body.Side,null)};
+    foreach(var pet in pets) {
+        AccessTools.Field(typeof(TestCreature),"_petOwner").SetValue(pet,pet==pets[2]?owner:foreign);
+        pet.CombatState=handBattle;
+    }
+    pets[3].SetCurrentHpInternal(0);
+    foreignBody.SetCurrentHpInternal(0);
+    foreach(var pet in pets) await pet.Monster!.AfterDeath(null!,foreignBody,null,true,0);
+    Check(OfflinePetDeath.Killed.Count==0,"prevented owner death");
+    foreach(var pet in pets) await pet.Monster!.AfterDeath(null!,foreignBody,null,false,2.04f);
+    Check(OfflinePetDeath.Killed.SequenceEqual(pets.Take(2)),"only living pets of dead owner");
+    foreignBody.SetCurrentHpInternal(75);
+    Console.WriteLine("PASS: owner death kills own living beasts only, respects prevented death");
+} finally { harmony.Unpatch(killPet,captureKill); }
 AccessTools.Field(owner.GetType(),"<Deck>k__BackingField").SetValue(foreign,new CardPile(PileType.Deck));
 // 控制台没有 Godot 日志服务，代入测试枚举值，仍走实际奖励存读档方法。
 AccessTools.Field(typeof(BeastRecruitReward), "Kind").SetValue(null,(MegaCrit.Sts2.Core.Rewards.RewardType)12345);
@@ -909,10 +973,117 @@ petStrength.SetAmount(3, true);
 hover.UpdateDynamicVarPreview(CardPreviewMode.Normal, null, hover.DynamicVars);
 Check(hover.DynamicVars.Damage.PreviewValue == claw.DynamicVars.Damage.BaseValue + 3, "refresh after strength change");
 Console.WriteLine("PASS: Blast Trap, remote visibility, beast attack source and pet strength preview");
+ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.DexterityPower));
+var playerDex = Attach<MegaCrit.Sts2.Core.Models.Powers.DexterityPower>(2);
+var beastDex = ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.DexterityPower>().ToMutable();
+beastDex.ApplyInternal(frontPet,5,true);
+var previewCombat=DispatchProxy.Create<MegaCrit.Sts2.Core.Combat.ICombatState,PreviewRun>();
+((PreviewRun)previewCombat).Listeners=[playerDex,beastDex,strength,petStrength];
+body.CombatState=frontPet.CombatState=previewCombat;
+// The engine skips combat modifiers when no turn exists in the offline runner.
+AccessTools.Property(turn.GetType(),"IsInProgress").SetValue(turn,false);
+AccessTools.Property(turn.GetType(),"IsStarting").SetValue(turn,true);
+turnField.SetValue(combatManager,turn);
+var handPreview=new CardPile(PileType.Hand);
+AccessTools.Field(piles.GetType(),"_piles").SetValue(piles,new[]{discard,draw,commands,handPreview});
+foreach(var pile in new[]{handPreview,draw,discard}){
+    var ready=ModelDb.Card<ReadyTrainer>().ToMutable();
+    ready.Owner=owner;
+    ((List<CardModel>)pile.Cards).Add(ready);
+    ready.UpdateDynamicVarPreview(CardPreviewMode.Normal,null,ready.DynamicVars);
+    Check(ready.DynamicVars.Block.PreviewValue==5 && ready.DynamicVars.Block.BaseValue==3,
+        $"Ready in {pile.Type} with 2 dexterity: {ready.DynamicVars.Block.PreviewValue}");
+    ((List<CardModel>)pile.Cards).Remove(ready);
+    var chain=ModelDb.Card<ChainTrap>().ToMutable();
+    chain.Owner=owner;
+    ((List<CardModel>)pile.Cards).Add(chain);
+    chain.UpdateDynamicVarPreview(CardPreviewMode.Normal,null,chain.DynamicVars);
+    Check(chain.DynamicVars.Block.PreviewValue==6 && chain.DynamicVars.Damage.PreviewValue==7,
+        $"Chain Trap strength/dexterity in {pile.Type}: {chain.DynamicVars.Damage.PreviewValue}/{chain.DynamicVars.Block.PreviewValue}");
+    ((List<CardModel>)pile.Cards).Remove(chain);
+}
+foreach(var template in new TrainerCommandCard[]{ModelDb.Card<GuardMaster>(),ModelDb.Card<GatherStrengthTrainer>(),ModelDb.Card<ToughHideTrainer>()}){
+    var preview=(TrainerCommandCard)template.ToMutable();
+    preview.Owner=owner;
+    preview.PreviewActor=frontPet;
+    preview.UpdateDynamicVarPreview(CardPreviewMode.Normal,null,preview.DynamicVars);
+    Check(preview.DynamicVars.Block.PreviewValue==preview.DynamicVars.Block.BaseValue+5,preview.Id+" beast dexterity");
+    if(preview is ToughHideTrainer) Check(preview.DynamicVars["Bonus"].PreviewValue==10,"bonus does not double count dexterity");
+}
+foreach(var template in new CardModel[]{ModelDb.Card<StoneToss>(),ModelDb.Card<WatchFire>()}){
+    var fixedPower=template.ToMutable();
+    fixedPower.Owner=owner;
+    ((List<CardModel>)handPreview.Cards).Add(fixedPower);
+    foreach(bool plus in new[]{false,true}){
+        if(plus){fixedPower.UpgradeInternal(true);fixedPower.FinalizeUpgradeInternal();}
+        fixedPower.UpdateDynamicVarPreview(CardPreviewMode.Normal,null,fixedPower.DynamicVars);
+        Check(fixedPower.DynamicVars["Amount"].PreviewValue==(fixedPower is WatchFire ? 1 : plus ? 6 : 4),
+            fixedPower.Id+" unpowered amount with strength and dexterity");
+    }
+    ((List<CardModel>)handPreview.Cards).Remove(fixedPower);
+}
+AccessTools.Field(piles.GetType(),"_piles").SetValue(piles,new[]{discard,draw,commands});
+body.CombatState=frontPet.CombatState=battle;
+turnField.SetValue(combatManager,null);
+Console.WriteLine("PASS: Ready in hand/draw/discard, command dexterity, fixed Stone Toss and Watch Fire");
+var strangle=(StrangleTrainer)ModelDb.Card<StrangleTrainer>().ToMutable();
+strangle.Owner=owner;
+((PreviewRun)run).Listeners=[strangle];
+void CheckStrangle(int expected){
+    strangle.DynamicVars.Damage.UpdateCardPreview(strangle,CardPreviewMode.Normal,riteEnemy,true);
+    Check(strangle.DynamicVars.Damage.PreviewValue==expected,"Strangle preview "+expected);
+}
+CheckStrangle(20);
+strangle.UpgradeInternal(true);
+strangle.FinalizeUpgradeInternal();
+CheckStrangle(30);
+riteEnemy.SetCurrentHpInternal(riteEnemy.MaxHp-1);
+CheckStrangle(10);
+Check(strangle.ModifyDamageMultiplicative(riteBody,10,move,body,claw,null)==1,"Strangle source only");
+var inspire=(InspireTrainer)ModelDb.Card<InspireTrainer>().ToMutable();
+Check(!inspire.Includes(frontPet,frontPet) && inspire.Includes(frontPet,riteWolf),"Inspire excludes actor");
+inspire.UpgradeInternal(true);
+Check(inspire.Includes(frontPet,frontPet),"Inspire+ includes actor");
+riteWolf.SetCurrentHpInternal(riteWolf.MaxHp-1);
+riteBody.SetCurrentHpInternal(50);
+var woundedAlly=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(foreign,1,60);
+Check(BattleFuryTrainer.CountWounded(riteOwner,[riteBody,riteWolf,riteEnemy,woundedAlly])==3,"count own pets and enemies");
+riteBody.SetCurrentHpInternal(riteBody.MaxHp);
+Check(BattleFuryTrainer.CountWounded(riteOwner,riteBattle.Creatures)==2,"recompute after heal");
+var follow=(FollowUpTrainer)ModelDb.Card<FollowUpTrainer>().ToMutable();
+follow.Owner=owner;
+for(int i=1;i<=4;i++){
+    InstinctEngine.RecordAction(owner);
+    Check(follow.TryModifyEnergyCostInCombat(follow,3,out var fee) && fee==Math.Max(0,3-i),"Follow-Up cost");
+}
+owner.PlayerCombatState!.IncrementTurnNumber();
+Check(!follow.TryModifyEnergyCostInCombat(follow,3,out var resetFee) && resetFee==3,"Follow-Up resets");
+Check(ScavengeTrainerPower.Qualifies(riteWolf,false) && !ScavengeTrainerPower.Qualifies(riteWolf,true),"friendly and prevented death");
+ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.MinionPower));
+ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.MinionPower>().ToMutable().ApplyInternal(unmarkedEnemy,1,true);
+Check(!ScavengeTrainerPower.Qualifies(unmarkedEnemy,false),"minion");
+ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.ReattachPower));
+otherEnemy.CombatState=riteBattle;
+((List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)riteBattle.Enemies).Add(otherEnemy);
+foreach(var segment in new[]{riteEnemy,otherEnemy})
+    ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.ReattachPower>().ToMutable().ApplyInternal(segment,25,true);
+Check(!ScavengeTrainerPower.Qualifies(riteEnemy,false),"revivable segment");
+riteEnemy.SetCurrentHpInternal(0);
+Check(ScavengeTrainerPower.Qualifies(otherEnemy,false),"last segment");
+Console.WriteLine("PASS: Strangle previews, Inspire, Battle Fury, Follow-Up, Roar and Scavenge");
 public class PreviewRun : DispatchProxy {
     public IEnumerable<AbstractModel> Listeners = [];
     protected override object? Invoke(MethodInfo? method, object?[]? args) =>
         method?.Name == "IterateHookListeners" ? Listeners : throw new NotSupportedException(method?.Name);
+}
+static class OfflinePetDeath {
+    public static readonly List<TestCreature> Killed = new();
+    public static bool Capture(TestCreature creature,bool force,ref Task __result) {
+        if (!force) throw new Exception("owner death must force beast death");
+        Killed.Add(creature);
+        __result=Task.CompletedTask;
+        return false;
+    }
 }
 static class OfflineRestriction {
     public static UnplayableReason Reason = UnplayableReason.BlockedByHook;

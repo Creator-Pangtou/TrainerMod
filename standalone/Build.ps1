@@ -25,4 +25,5 @@ $cards = @(Get-ChildItem "$PSScriptRoot/game/TrainerMod/images/card_portraits/tr
 & $Godot --headless --path "$PSScriptRoot/probe" --script res://verify.gd -- $pck @cards
 if ($LASTEXITCODE) { throw 'Resource validation failed' }
 Copy-Item "$PSScriptRoot/bin/Release/net9.0/TrainerMod.dll","$PSScriptRoot/bin/Release/net9.0/TrainerMod.pdb","$PSScriptRoot/mod.json" -Destination $out -Force
+Copy-Item "$PSScriptRoot/game/TrainerMod/sounds/credits.txt" -Destination "$out/SOUND-CREDITS.txt" -Force
 Write-Output $out

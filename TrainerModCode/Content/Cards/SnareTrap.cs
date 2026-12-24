@@ -22,6 +22,8 @@ using TrainerMod.Systems;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.Nodes.Combat;
+using System.Runtime.CompilerServices;
 
 namespace TrainerMod.Content.Cards;
 
@@ -59,12 +61,14 @@ public sealed class SnareTrap() : IntentTrap(1, CardRarity.Basic, TargetType.Any
 
 public sealed class DeathTrap() : IntentTrap(1, CardRarity.Ancient, TargetType.AllEnemies)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Amount", 1)];
+    protected override void OnUpgrade() => DynamicVars["Amount"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<VulnerablePower>(), HoverTipFactory.FromPower<WeakPower>()];
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (CombatState == null) return;
-        int amount = IsUpgraded ? 2 : 1;
+        int amount = DynamicVars["Amount"].IntValue;
         foreach (var enemy in CombatState.HittableEnemies.ToList())
         {
             await ApplyVulnerable(ctx, enemy, amount);
@@ -84,6 +88,8 @@ internal static class TrapUpgradePatch
 
 public sealed class IceTrap() : IntentTrap(2, CardRarity.Uncommon, TargetType.AllEnemies)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("StrengthLoss", 3)];
+    protected override void OnUpgrade() => DynamicVars["StrengthLoss"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
 
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
@@ -93,27 +99,72 @@ public sealed class IceTrap() : IntentTrap(2, CardRarity.Uncommon, TargetType.Al
     {
         if (CombatState == null) return;
         foreach (var enemy in CombatState.HittableEnemies.ToList())
-            await PowerCmd.Apply<IceTrapStrengthPower>(ctx, enemy, IsUpgraded ? 4 : 3, Owner.Creature, this);
+            await PowerCmd.Apply<IceTrapStrengthPower>(ctx, enemy, DynamicVars["StrengthLoss"].IntValue, Owner.Creature, this);
+    }
+}
+
+// ExecuteEnemyTurn normally freezes and hides the numbers before calling PerformMove.
+// Defer only that visual step. Trap resolution must also run on clients without a node.
+[HarmonyPatch(typeof(NCreature), nameof(NCreature.PerformIntent))]
+internal static class TrapIntentDisplay
+{
+    private static readonly ConditionalWeakTable<MonsterModel, NCreature> Deferred = new();
+    [ThreadStatic] private static NCreature? replaying;
+
+    internal static bool NeedsRefresh(MonsterModel monster, IEnumerable<IntentTrap> traps) =>
+        traps.Any(t => (t is QuicksandTrainer or IceTrap) && t.Matches(monster));
+
+    private static bool Prefix(NCreature __instance, ref Task __result)
+    {
+        if (replaying == __instance || __instance.Entity is not
+            { IsAlive: true, Side: CombatSide.Enemy, Monster: { SpawnedThisTurn: false } monster, CombatState: { } state }
+            || !NeedsRefresh(monster, IntentTrapPatch.Available(state))) return true;
+        Deferred.AddOrUpdate(monster, __instance);
+        __result = Task.CompletedTask;
+        return false;
+    }
+
+    internal static NCreature? TakeDeferred(MonsterModel monster)
+    {
+        if (!Deferred.TryGetValue(monster, out var node)) return null;
+        Deferred.Remove(monster);
+        return node;
+    }
+
+    internal static async Task Finish(MonsterModel monster, NCreature node)
+    {
+        if (!Godot.GodotObject.IsInstanceValid(node) || !node.IsInsideTree() ||
+            node.Entity != monster.Creature || monster.Creature.CombatState is not { } state) return;
+        await node.UpdateIntent(state.PlayerCreatures);
+        Task display;
+        replaying = node;
+        try { display = node.PerformIntent(); }
+        finally { replaying = null; }
+        await display;
     }
 }
 
 [HarmonyPatch(typeof(MonsterModel), nameof(MonsterModel.PerformMove))]
 internal static class IntentTrapPatch
 {
+    internal static IEnumerable<IntentTrap> Available(ICombatState state) =>
+        state.Players.SelectMany(p => p.PlayerCombatState?.AllCards ?? []).OfType<IntentTrap>()
+            .Where(c => c.Pile?.Type is PileType.Hand or PileType.Draw or PileType.Discard);
+
     [ThreadStatic] private static MonsterModel? resuming;
     private static bool Prefix(MonsterModel __instance, ref Task __result)
     {
         if (resuming == __instance || __instance.Creature is not { IsAlive:true, Side:CombatSide.Enemy } enemy
             || enemy.CombatState is not { } state) return true;
-        var traps = state.Players.SelectMany(p => p.PlayerCombatState?.AllCards ?? []).OfType<IntentTrap>()
-            .Where(c => c.Pile?.Type is PileType.Hand or PileType.Draw or PileType.Discard)
-            .Where(c => c.Matches(__instance)).ToArray();
-        if (traps.Length == 0) return true;
-        __result = Resolve(__instance, traps);
+        // Consume the pending display before resolving: a chain reaction may kill this enemy.
+        var display = TrapIntentDisplay.TakeDeferred(__instance);
+        var traps = Available(state).Where(c => c.Matches(__instance)).ToArray();
+        if (traps.Length == 0 && display == null) return true;
+        __result = Resolve(__instance, traps, display);
         return false;
     }
 
-    private static async Task Resolve(MonsterModel monster, IntentTrap[] traps)
+    private static async Task Resolve(MonsterModel monster, IntentTrap[] traps, NCreature? display)
     {
         var ctx = new BlockingPlayerChoiceContext();
         foreach (var trap in traps)
@@ -121,6 +172,8 @@ internal static class IntentTrapPatch
             if (!monster.Creature.IsAlive || CombatManager.Instance.IsOverOrEnding) return;
             await trap.React(ctx, monster.Creature);
         }
+        if (!monster.Creature.IsAlive || CombatManager.Instance.IsOverOrEnding) return;
+        if (display != null) await TrapIntentDisplay.Finish(monster, display);
         if (!monster.Creature.IsAlive || CombatManager.Instance.IsOverOrEnding) return;
         // 仅在同步进入原方法时跳过本前缀，不能跨 await 留下全局标志。
         Task move;
@@ -143,8 +196,8 @@ public sealed class BlastTrap() : TriggerCard(2, CardType.Attack, CardRarity.Com
         hits = (hits + 1) % 2;
         return hits == 0;
     }
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(6, ValueProp.Move)];
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(5)];
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2);
     public override Task AfterDamageGiven(PlayerChoiceContext ctx, Creature? dealer, DamageResult result,
         ValueProp props, Creature target, CardModel? cardSource)
     {
@@ -173,6 +226,7 @@ public sealed class ReserveFood() : TriggerCard(1, CardType.Skill, CardRarity.Un
 
 public sealed class ChainTrap() : TriggerCard(1, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy)
 {
+    public override bool GainsBlock => true;
     private int count;
     public override void ModifyShuffleOrder(Player player, List<CardModel> cards, bool isInitialShuffle)
     {
@@ -180,12 +234,13 @@ public sealed class ChainTrap() : TriggerCard(1, CardType.Attack, CardRarity.Rar
             cards.Remove(this);
     }
 
-    internal Task CountTrigger(PlayerChoiceContext ctx) => ++count % 2 == 0 ? TriggerAsync(ctx) : Task.CompletedTask;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(4, ValueProp.Move), new BlockVar(4, ValueProp.Move)];
+    internal bool RecordTrigger() => ++count % 3 == 0;
+    internal Task CountTrigger(PlayerChoiceContext ctx) => RecordTrigger() ? TriggerAsync(ctx) : Task.CompletedTask;
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(4), new TriggerBlockVar(4)];
     protected override void OnUpgrade()
     {
-        DynamicVars.Damage.UpgradeValueBy(2);
-        DynamicVars.Block.UpgradeValueBy(2);
+        DynamicVars.Damage.UpgradeValueBy(1);
+        DynamicVars.Block.UpgradeValueBy(1);
     }
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {

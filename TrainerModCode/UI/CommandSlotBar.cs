@@ -82,16 +82,14 @@ internal static class CommandSlotBar
     {
         if (!HasWidgets) return;
         var command = Patches.CommandTargeting.DraggedCard as TrainerCommandCard;
-        bool targeting = command != null && (NTargetManager.Instance?.IsInSelection == true ||
-            Patches.CommandDragArrow.IsTargeting(command));
-        if (!targeting && shownCommand == null) return;
-        if (targeting && shownCommand == command && (refreshIn -= delta) > 0) return;
-        shownCommand = targeting ? command : null;
+        if (command == null && shownCommand == null) return;
+        if (shownCommand == command && (refreshIn -= delta) > 0) return;
+        shownCommand = command;
         refreshIn = 0.08;
         foreach (var (beast, widget) in Widgets)
         {
             if (!GodotObject.IsInstanceValid(widget) || !widget.IsInsideTree()) continue;
-            bool show = targeting && widget.IsVisibleInTree() && IsCommandTarget(command, beast);
+            bool show = command != null && widget.IsVisibleInTree() && IsCommandTarget(command, beast);
             var frame = widget.GetNodeOrNull<Control>("CommandTargetFrame");
             if (show && frame == null) frame = CreateTargetFrame(widget);
             if (frame != null && frame.Visible != show) frame.Visible = show;
@@ -102,21 +100,21 @@ internal static class CommandSlotBar
     {
         // Copy only the native corner artwork. The creature keeps its own selection and tweens.
         var source = widget.GetParent().GetNodeOrNull<NSelectionReticle>("%SelectionReticle");
-        if (source == null || source.Duplicate(0) is not Control frame) return null;
-        const float scale = 0.62f;
-        frame.Name = "CommandTargetFrame";
-        frame.UniqueNameInOwner = false;
-        frame.Modulate = Colors.White;
-        frame.MouseFilter = Control.MouseFilterEnum.Ignore;
-        foreach (var child in frame.FindChildren("*", "Control", true, false).OfType<Control>())
-            child.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (source == null) return null;
+        const float scale = 0.72f;
+        // NSelectionReticle._Ready resets its opacity. Keep only the four
+        // anchored corners and their shadows under a plain, non-interactive root.
+        var frame = new Control
+        {
+            Name = "CommandTargetFrame",
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Size = (widget.Size + new Vector2(10, 8)) / scale,
+            Scale = Vector2.One * scale,
+            Position = new Vector2(-5, -4),
+        };
+        foreach (var corner in source.GetChildren().OfType<TextureRect>())
+            frame.AddChild(corner.Duplicate(0));
         widget.AddChild(frame);
-        frame.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
-        frame.CustomMinimumSize = Vector2.Zero;
-        frame.PivotOffset = Vector2.Zero;
-        frame.Scale = Vector2.One * scale;
-        frame.Size = (widget.Size + new Vector2(10, 8)) / scale;
-        frame.Position = (widget.Size - frame.Size * scale) * 0.5f;
         return frame;
     }
 
@@ -231,7 +229,14 @@ internal static class CommandSlotBar
                 return;
             }
 
-            tree.CreateTimer(seconds).Timeout += () => Refresh(beast);
+            // 连续交付时，上一张牌的计时器不能提前显示后来的替换牌。
+            var power = BeastCommands.GetCommandPower(beast);
+            int? version = power?.Version;
+            tree.CreateTimer(seconds).Timeout += () =>
+            {
+                if (power == BeastCommands.GetCommandPower(beast) && power?.Version == version)
+                    Refresh(beast);
+            };
         }
         catch (Exception e)
         {
@@ -262,6 +267,7 @@ internal static class CommandSlotBar
         if (GodotObject.IsInstanceValid(widget))
         {
             NHoverTipSet.Remove(widget);
+            widget.Hide(); // QueueFree 在帧末执行，换牌时先隐藏旧卡。
             widget.QueueFree();
         }
     }

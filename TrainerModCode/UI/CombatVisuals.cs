@@ -25,7 +25,7 @@ internal static class CombatVisuals
         data.Call("set_skeleton_file_res", file);
         if (!data.Call("is_skeleton_data_loaded").AsBool())
             throw new InvalidOperationException("Spine skeleton did not initialize");
-        foreach (string clip in new[] { "idle_loop", "attack", "cast", "hurt", "death" })
+        foreach (string clip in new[] { "idle_loop", "attack", "cast", "hurt", id == "trainer" ? Trainer.DeathClip : "death" })
             if (data.Call("find_animation", clip).AsGodotObject() == null)
                 throw new InvalidOperationException("Missing Spine animation " + clip);
         return data;

@@ -51,6 +51,11 @@ public sealed class Trainer : PlaceholderCharacterModel
     public override string CustomMerchantAnimPath => ResourceRoot + "/scenes/trainer_merchant.tscn";
     public override string CustomRestSiteAnimPath => ResourceRoot + "/scenes/trainer_rest_site.tscn";
     public override string CustomCharacterSelectBg => ResourceRoot + "/scenes/char_select_bg_trainer.tscn";
+    public override string CustomCharacterSelectTransitionPath => ResourceRoot + "/transitions/trainer.tres";
+    internal const string SelectEvent = "event:/sfx/characters/trainermod-trainer/trainermod-trainer_select";
+    public override string CharacterSelectSfx => SelectEvent;
+    internal const string TransitionEvent = "event:/sfx/characters/trainermod-trainer/trainermod-trainer_transition";
+    public override string CharacterTransitionSfx => TransitionEvent;
 #else
     internal const string ResourceRoot = StS2Mod.StS2ModCode.MainFile.ResPath;
 #endif
@@ -103,6 +108,8 @@ public sealed class Trainer : PlaceholderCharacterModel
 #if TRAINER_115
     public override float CastAnimDelay => .65f;
     public override float DeathAnimTime => 2.04f;
+    // Outside combat NGameOverScreen addresses this Spine clip directly.
+    internal const string DeathClip = "die";
     public override MegaCrit.Sts2.Core.Nodes.Combat.NCreatureVisuals? CreateCustomVisuals()
         // Idle helm pivot is 930 source units above ground. Match the standing heroes'
         // head level (~225), with the feet lifted independently of the health bar.
@@ -110,8 +117,8 @@ public sealed class Trainer : PlaceholderCharacterModel
     public override MegaCrit.Sts2.Core.Animation.CreatureAnimator? SetupCustomAnimationStates(
         MegaCrit.Sts2.Core.Bindings.MegaSpine.MegaSprite controller)
     {
-        if (!controller.HasAnimation("death")) return null;
-        var animator = SetupAnimationState(controller, "idle_loop", "death", false, "hurt", false, "attack", false, "cast", false);
+        if (!controller.HasAnimation(DeathClip)) return null;
+        var animator = SetupAnimationState(controller, "idle_loop", DeathClip, false, "hurt", false, "attack", false, "cast", false);
         animator.AddAnyState("PowerUp", new MegaCrit.Sts2.Core.Animation.AnimState("cast")
             { NextState = new MegaCrit.Sts2.Core.Animation.AnimState("idle_loop", true) });
         return animator;

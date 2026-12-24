@@ -18,7 +18,8 @@ namespace TrainerMod.Content.Cards;
 /// </summary>
 public sealed class GuardMaster : TrainerCommandCard
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(4m, ValueProp.Move)];
+    public override bool GainsBlock => true;
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandBlockVar(4m)];
 
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/defend_necrobinder.tres");
 

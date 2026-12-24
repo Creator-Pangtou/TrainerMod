@@ -54,7 +54,7 @@ public abstract class LegionBeast(int hp, float size, BeastAnchor anchor = Beast
 
 }
 
-public sealed class RatModel() : LegionBeast(7, 0.52f)
+public sealed class RatModel() : LegionBeast(8, 0.52f)
 {
     public override PowerModel CreateCommandPower() => ModelDb.Power<RatCommandPower>().ToMutable();
 }

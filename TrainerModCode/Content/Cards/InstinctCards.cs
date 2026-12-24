@@ -35,21 +35,32 @@ public abstract class TrainerStrike(int cost,int damage, int upgrade) : TrainerC
 
 public sealed class AssaultTrainer() : TrainerStrike(1,4,1)
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [.. base.CanonicalVars, new HitCountVar("Hits", 2)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [.. base.CanonicalVars, new HitCountVar("Hits", 2), new DynamicVar("Cards", 1)];
+    protected override void OnUpgrade()
+    {
+        base.OnUpgrade();
+        DynamicVars["Cards"].UpgradeValueBy(1);
+    }
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         await Hit(ctx,play,DynamicVars["Hits"].IntValue);
-        await CardPileCmd.Draw(ctx,IsUpgraded ? 2 : 1,Owner);
+        await CardPileCmd.Draw(ctx,DynamicVars["Cards"].IntValue,Owner);
     }
 }
 
 public sealed class MercilessLash() : TrainerStrike(2,14,4)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [.. base.CanonicalVars, new DynamicVar("Instinct", 1)];
+    protected override void OnUpgrade()
+    {
+        base.OnUpgrade();
+        DynamicVars["Instinct"].UpgradeValueBy(1);
+    }
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         await Hit(ctx,play);
-        await InstinctEngine.Random(ctx,Owner,IsUpgraded ? 2 : 1);
+        await InstinctEngine.Random(ctx,Owner,DynamicVars["Instinct"].IntValue);
     }
 }
 
@@ -82,11 +93,13 @@ public sealed class HasteTrainer() : TriggerCard(1,CardType.Skill,CardRarity.Unc
 
 public sealed class RushTrainer() : TrainerCommandCard(1,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Cards", 2)];
+    protected override void OnUpgrade() => DynamicVars["Cards"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct];
     private async Task Resolve(PlayerChoiceContext ctx)
     {
         await InstinctEngine.Random(ctx, Owner, 1);
-        await CardPileCmd.Draw(ctx,IsUpgraded ? 3 : 2,Owner);
+        await CardPileCmd.Draw(ctx,DynamicVars["Cards"].IntValue,Owner);
     }
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => Resolve(ctx);
     public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
@@ -123,13 +136,15 @@ public abstract class ChooseBeast(int cost, CardType type, CardRarity rarity) : 
 
 public sealed class SurvivalTrainer() : ChooseBeast(2,CardType.Skill,CardRarity.Uncommon)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Bonus", 2)];
+    protected override void OnUpgrade() => DynamicVars["Bonus"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Instinct,HoverTipFactory.FromPower<StrengthPower>()];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target is not { } victim || !Valid(victim)) return;
         await CreatureCmd.Kill(victim,this);
         if (victim.IsAlive || Owner.Creature.IsDead) return;
-        int bonus=IsUpgraded ? 3 : 2;
+        int bonus=DynamicVars["Bonus"].IntValue;
         foreach (var c in BeastCommands.GetBeasts(Owner))
             await PowerCmd.Apply<StrengthPower>(ctx,c,bonus,Owner.Creature,this);
         await InstinctEngine.Grant(ctx,Owner,_=>bonus);
@@ -138,8 +153,9 @@ public sealed class SurvivalTrainer() : ChooseBeast(2,CardType.Skill,CardRarity.
 
 public sealed class ReadyTrainer() : TriggerCard(0,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
+    public override bool GainsBlock => true;
     private int round, count;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(3,ValueProp.Move), new DynamicVar("Plays", 4)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerBlockVar(3), new DynamicVar("Plays", 4)];
     protected override void OnUpgrade() => DynamicVars["Plays"].UpgradeValueBy(-1);
     public override Task AfterCardPlayed(PlayerChoiceContext ctx, CardPlay play)
     {
@@ -167,13 +183,16 @@ public sealed class SharpenTrainer() : TrainerCard(1,CardType.Skill,CardRarity.U
 
 public sealed class StoneToss() : TrainerCard(1,CardType.Power,CardRarity.Uncommon,TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Amount", 4)];
+    protected override void OnUpgrade() => DynamicVars["Amount"].UpgradeValueBy(2);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        await PowerCmd.Apply<StoneTossPower>(ctx,Owner.Creature,IsUpgraded ? 6 : 4,Owner.Creature,this);
+        await PowerCmd.Apply<StoneTossPower>(ctx,Owner.Creature,DynamicVars["Amount"].IntValue,Owner.Creature,this);
 }
 
 public sealed class FallBackTrainer() : ChooseBeast(1,CardType.Skill,CardRarity.Uncommon)
 {
+    public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(5,ValueProp.Move)];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(3);
@@ -255,11 +274,13 @@ public sealed class ReflexTrainer() : TrainerCard(1,CardType.Power,CardRarity.Ra
 
 public sealed class PrimalForm() : TrainerCard(3,CardType.Power,CardRarity.Rare,TargetType.Self)
 {
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Instinct", 3)];
+    protected override void OnUpgrade() => DynamicVars["Instinct"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Command,TrainerHoverTips.Instinct];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         bool first=BeastCommands.GetCommandPower(Owner.Creature)==null;
-        var form=await PowerCmd.Apply<PrimalFormPower>(ctx,Owner.Creature,IsUpgraded ? 4 : 3,Owner.Creature,this);
+        var form=await PowerCmd.Apply<PrimalFormPower>(ctx,Owner.Creature,DynamicVars["Instinct"].IntValue,Owner.Creature,this);
         if (first && form!=null) await InstinctEngine.InitialCommand(ctx,Owner,form);
     }
 }

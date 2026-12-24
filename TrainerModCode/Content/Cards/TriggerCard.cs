@@ -27,6 +27,9 @@ public abstract class TriggerCard(int cost, CardType type, CardRarity rarity, Ta
 
     protected virtual IEnumerable<CardKeyword> OtherKeywords => [];
 
+    internal static bool CanPreviewFromPile(CardModel card) =>
+        card.CombatState != null && card.Pile?.Type is PileType.Draw or PileType.Discard;
+
     // 只锁定当前实例。不同副本独立响应，避免同一张牌在移堆、出牌钩子中重入。
     private static readonly HashSet<CardModel> Resolving = new(ReferenceEqualityComparer.Instance);
 
