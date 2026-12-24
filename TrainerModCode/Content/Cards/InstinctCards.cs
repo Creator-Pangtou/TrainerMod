@@ -100,9 +100,11 @@ public sealed class ExcitementTrainer() : TriggerCard(2,CardType.Skill,CardRarit
 {
     private int actions;
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, TrainerHoverTips.Command, HoverTipFactory.FromPower<StrengthPower>()];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Executions", 4)];
+    protected override void OnUpgrade() => DynamicVars["Executions"].UpgradeValueBy(-1);
     internal Task CountAction(PlayerChoiceContext ctx)
     {
-        if (++actions < (IsUpgraded ? 2 : 3)) return Task.CompletedTask;
+        if (++actions < DynamicVars["Executions"].IntValue) return Task.CompletedTask;
         actions = 0;
         return TriggerAsync(ctx);
     }
@@ -137,13 +139,13 @@ public sealed class SurvivalTrainer() : ChooseBeast(2,CardType.Skill,CardRarity.
 public sealed class ReadyTrainer() : TriggerCard(0,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
     private int round, count;
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(3,ValueProp.Move)];
-    protected override void OnUpgrade() => DynamicVars.Block.UpgradeValueBy(1);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(3,ValueProp.Move), new DynamicVar("Plays", 4)];
+    protected override void OnUpgrade() => DynamicVars["Plays"].UpgradeValueBy(-1);
     public override Task AfterCardPlayed(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Player != Owner || CombatState == null) return Task.CompletedTask;
         if (round != CombatState.RoundNumber) { round = CombatState.RoundNumber; count = 0; }
-        return ++count == 3 ? TriggerAsync(ctx) : Task.CompletedTask;
+        return ++count == DynamicVars["Plays"].IntValue ? TriggerAsync(ctx) : Task.CompletedTask;
     }
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => await CreatureCmd.GainBlock(Owner.Creature,DynamicVars.Block,play);
 }
@@ -190,8 +192,8 @@ public sealed class FeedBeasts() : TrainerCard(1, CardType.Skill, CardRarity.Unc
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
         [TrainerHoverTips.Beasts, HoverTipFactory.FromPower<StrengthPower>()];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<StrengthPower>(3)];
-    protected override void OnUpgrade() => DynamicVars.Strength.UpgradeValueBy(1);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<StrengthPower>(4)];
+    protected override void OnUpgrade() => DynamicVars.Strength.UpgradeValueBy(2);
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {

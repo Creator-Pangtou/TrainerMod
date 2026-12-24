@@ -44,9 +44,10 @@ internal static class AllowedToTargetNodePatch
 [HarmonyPatch(typeof(NTargetManager), "_Process")]
 internal static class TargetHoverPollPatch
 {
-    private static void Postfix()
+    private static void Postfix(NTargetManager __instance)
     {
         CommandSlotBar.PollHover();
+        BloodRiteBodyTarget.Update(__instance);
     }
 }
 

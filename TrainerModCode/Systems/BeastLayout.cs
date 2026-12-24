@@ -73,6 +73,20 @@ public static class BeastLayout
         };
     }
 
+    internal static bool IsNearRight(Place place, float offsetX) =>
+        place.Count == 3 && place.Index == 1 && offsetX > 0;
+
+    private static void DrawAboveFarRight(NCreature near, Player owner)
+    {
+        // Godot draws later siblings on top. Keep the combat order and UI Z layers intact.
+        var farBeast = BeastCommands.GetBeasts(owner).FirstOrDefault(c =>
+            c.Monster is BeastModel { Anchor: BeastAnchor.Ground } &&
+            Places.TryGetValue(c, out var place) && place.Index == 0);
+        var far = GetBeastNode(farBeast);
+        if (far == null || far.GetParent() != near.GetParent() || near.GetIndex() > far.GetIndex()) return;
+        near.GetParent().MoveChild(near, far.GetIndex());
+    }
+
     public static NCreature? GetBeastNode(Creature? creature)
     {
         if (creature == null) return null;
@@ -157,6 +171,8 @@ public static class BeastLayout
             }
 
             beastNode.Position = ownerNode.Position + offset;
+            if (model.Anchor == BeastAnchor.Ground && IsNearRight(place, offset.X))
+                DrawAboveFarRight(beastNode, owner!);
 
             //缩放只作用在**视觉子节点**上：`NCreature.Scale` 会连同挂在它上面的头顶指令栏一起缩放，
             //那样槽会被拉变形、位置也跑偏。X 取负 = 水平镜像（敌人模型朝左，玩家侧的野兽要朝右）。

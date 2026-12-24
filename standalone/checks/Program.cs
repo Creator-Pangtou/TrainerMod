@@ -1,4 +1,6 @@
 using System.Numerics;
+using MegaCrit.Sts2.Core.Commands;
+using Tangled = MegaCrit.Sts2.Core.Models.Powers.TangledPower;
 using System.Reflection;
 using HarmonyLib;
 using TrainerMod.Content.Cards;
@@ -37,6 +39,9 @@ for (int e=-1;e<count;e++)
 {
     var x=Enumerable.Range(0,count).Select(i=>BeastLayout.RankedGround(i,count,left,right,e).X).ToArray();
     Check(x.SequenceEqual(x.OrderDescending()),"right-to-left order");
+    for (int i=0;i<count;i++)
+        Check(BeastLayout.IsNearRight(new BeastLayout.Place(i,count,e),x[i]) ==
+            (x[i]>0 && x.Any(other=>other>x[i])),"only the nearer of two right beasts draws in front");
     var centers=x.Append(0f).Order().ToArray();
     Check(centers.Zip(centers.Skip(1)).All(pair=>pair.Second-pair.First>=104),"command and meter clearance");
     Check(x.All(v=>v-48>=-left && v+48<=right),"slots on friendly side");
@@ -104,14 +109,23 @@ void CheckCombatText(CardModel card, string key, bool upgraded)
                 Check(text.Split('\n')[0].Contains("{CalculatedDamage:diff()}") && !text.Contains("{InCombat:"),key+" inline damage");
             }
             break;
-        case LandMineTrainer: Stat("Damage",10,14);break;
+        case LandMineTrainer: Stat("Damage",10,14);Check(card.EnergyCost.Canonical==3,key);break;
+        case GatherStrengthTrainer: Stat("Block",2,2);Check(TrainerCommandCard.UsesSlotDrop(card) && card.Rarity==CardRarity.Common,key);break;
+        case Advance: Check(card.EnergyCost.CostsX && card.Keywords.Contains(CardKeyword.Retain)==upgraded,key);break;
+        case InspectTrainer: Check(card.Rarity==CardRarity.Rare && card.Keywords.Contains(TrainerMod.Keywords.TrainerKeywords.Trigger) && card.Keywords.Contains(CardKeyword.Retain)==upgraded,key);break;
         case SpurBeast: Stat("Cards",3,4);break;
-        case BoulderTrapTrainer: Stat("Damage",5,7);break;
-        case CullTrainer: Stat("Damage",16,16);break;
+        case FeedBeasts: Stat("StrengthPower",4,6);break;
+        case WoundedBeast: Stat("HpLoss",3,2);Stat("StrengthPower",2,2);break;
+        case ExcitementTrainer: Stat("Executions",4,3);break;
+        case BoulderTrapTrainer: Stat("Damage",5,8);Stat("StrengthPower",1,1);break;
+        case CullTrainer: Stat("Damage",16,20);break;
         case DefendTrainer or FallBackTrainer: Stat("Block",5,8);break;
         case SelfBind: Stat("Block",11,14);break;
         case GuardMaster: Stat("Block",4,6);break;
-        case ReadyTrainer: Stat("Block",3,4);break;
+        case ReadyTrainer: Stat("Block",3,3);Stat("Plays",4,3);break;
+        case HeavyWhipTrainer: Stat("Damage",14,18);break;
+        case LeadPackTrainer: Stat("Block",7,10);break;
+        case TimedDynamiteTrainer: Stat("Damage",40,50);break;
         case ToughHideTrainer: Stat("Block",10,10);Stat("Bonus",10,15);break;
         case TakeCoverTrainer: Stat("CalculationExtra",6,8);break;
         case HarvestTrainer: Stat("Block",12,15);break;
@@ -158,12 +172,12 @@ foreach(var t in cards){
     if(card is FeedBeasts or TakeCoverTrainer)
         Check(card.Rarity==CardRarity.Uncommon && card.Type==CardType.Skill &&
               card.EnergyCost.GetWithModifiers((CostModifiers)0)==1,key);
-    if(card is FeedBeasts)Check(card.DynamicVars.Strength.IntValue==3,key);
     if(card is TakeCoverTrainer){
         Check(card.GainsBlock && card.DynamicVars.CalculationBase.IntValue==0 && card.DynamicVars.CalculationExtra.IntValue==6,key);
         foreach(var loc in new[]{TrainerStrings.CardsZhs,TrainerStrings.CardsEng})
             Check(loc[key+".description"].Contains("{InCombat:\n") && loc[key+".description"].Contains("{CalculatedBlock:diff()}"),"combat block preview");
     }
+    if(card is ReserveFood)Check(card.DynamicVars["Energy"].IntValue==1,key);
     if(card is SelfBind)Check(card.DynamicVars.Block.IntValue==11,key);
     Check(card.MaxUpgradeLevel==1,key);
     if(card is SnareTrap)Check(card.TargetType==TargetType.AnyEnemy,key);
@@ -172,22 +186,27 @@ foreach(var t in cards){
     if(card is LandMineTrainer or LightFuseTrainer)
         Check(card.Keywords.Contains(CardKeyword.Exhaust) && !card.Keywords.Contains(CardKeyword.Retain),key);
     if(card is SpurBeast)Check(!card.Keywords.Contains(CardKeyword.Exhaust),key);
+    if(card is SalvageTrainer)Check(card.Keywords.Contains(CardKeyword.Exhaust),key);
+    if(card is ShedTailTrainer)Check(card.Keywords.Contains(CardKeyword.Exhaust) && card.EnergyCost.Canonical==1,key);
+    if(card is FlankTrainer)Check(card.DynamicVars["Energy"].IntValue==1,key);
     CheckCombatText(card,key,false);
     card.UpgradeInternal(true);
     CheckCombatText(card,key,true);
     card.FinalizeUpgradeInternal();
     CheckCombatText(card,key,true);
-    if(card is CullTrainer)Check(TrainerMod.Keywords.TrainerKeywords.IsCommand(card) && TrainerCommandCard.UsesSlotDrop(card) && card.DynamicVars.Damage.IntValue==16,key);
+    if(card is CullTrainer)Check(!TrainerMod.Keywords.TrainerKeywords.IsCommand(card) && !TrainerCommandCard.UsesSlotDrop(card) && !card.Keywords.Contains(TrainerMod.Keywords.TrainerKeywords.Command) && card.DynamicVars.Damage.IntValue==20,key);
+    if(card is SalvageTrainer)Check(!card.Keywords.Contains(CardKeyword.Exhaust),key);
+    if(card is ShedTailTrainer)Check(card.Keywords.Contains(CardKeyword.Exhaust) && card.EnergyCost.GetWithModifiers((CostModifiers)0)==0,key);
+    if(card is FlankTrainer)Check(card.DynamicVars["Energy"].IntValue==2,key);
     if(card is SetTrapsTrainer)Check(!card.Keywords.Contains(CardKeyword.Ethereal),key);
     if(card is InspectTrainer or LightFuseTrainer)Check(card.Keywords.Contains(CardKeyword.Retain),key);
     if(card is NatureTrainer)Check(card.Keywords.Contains(CardKeyword.Innate),key);
     if(card is QuicksandTrainer)Check(card.Keywords.Contains(CardKeyword.Exhaust),key);
     if(card is MusterTrainer)Check(card.DynamicVars["Energy"].IntValue==3,key);
     if(card is SnareTrap)Check(card.TargetType==TargetType.AllEnemies,key);
-    if(card is FeedBeasts)Check(card.DynamicVars.Strength.IntValue==4,key);
     if(card is TakeCoverTrainer)Check(card.DynamicVars.CalculationExtra.IntValue==8,key);
     if(card is SelfBind)Check(card.DynamicVars.Block.IntValue==14,key);
-    if(card is ReserveFood)Check(card.DynamicVars["Energy"].IntValue==3,key);
+    if(card is ReserveFood)Check(card.DynamicVars["Energy"].IntValue==2,key);
     if(card is GuardMaster)Check(card.DynamicVars.Block.IntValue==6,key);
     if(card is AmbushTrainer)Check(card.DynamicVars["Hits"].IntValue==3,key);
     if(card is SurveyField)Check(card.EnergyCost.GetWithModifiers((CostModifiers)0)==1 && !card.CanonicalKeywords.Contains(CardKeyword.Exhaust),key);
@@ -202,8 +221,8 @@ foreach(var t in cards){
     if(card is HandsOnTrainer)Check(card.DynamicVars["Amount"].IntValue==3,key);
     if(card is HasteTrainer)Check(card.EnergyCost.GetWithModifiers((CostModifiers)0)==0,key);
 }
-Check(choices.Count==10 && ordinary==63,"pool counts");
-Console.WriteLine("PASS: 63 upgrades, 10 non-generatable roster options, bilingual card keys");
+Check(choices.Count==10 && ordinary==70,"pool counts");
+Console.WriteLine("PASS: 70 upgrades, 10 non-generatable roster options, bilingual card keys");
 foreach(var t in types.Where(t=>typeof(BeastModel).IsAssignableFrom(t)&&!t.IsAbstract)){
     ModelDb.Inject(t);
     var beast=(BeastModel)ModelDb.GetById<MonsterModel>(ModelDb.GetId(t));
@@ -216,6 +235,9 @@ foreach(var t in types.Where(t=>typeof(BeastModel).IsAssignableFrom(t)&&!t.IsAbs
 }
 ModelDb.Inject(typeof(BoneWhistle));
 ModelDb.Inject(typeof(BoneHorn));
+ModelDb.Inject(typeof(GiantCollar));
+foreach (var loc in new[]{TrainerStrings.RelicsZhs, TrainerStrings.RelicsEng})
+    Check(loc.ContainsKey(TrainerStrings.Prefix + ModelDb.Relic<GiantCollar>().Id.Entry + ".description"), "collar localization");
 ModelIdSerializationCache.CacheSavedPropertiesForTypeDebug(typeof(BoneHorn));
 // In a console process the game logger cannot call native Godot. Only cache the relic under test.
 ModelIdSerializationCache.CacheSavedPropertiesForTypeDebug(typeof(BoneWhistle));
@@ -330,6 +352,25 @@ PowerModel Attach<T>(int amount) where T:PowerModel {
     power.ApplyInternal(body,amount,true);
     return power;
 }
+ModelDb.Inject(typeof(Tangled));
+var boundBody=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(owner,60,60);
+var bind=(Tangled)ModelDb.Power<Tangled>().ToMutable();
+bind.ApplyInternal(boundBody,3,true);
+// Run the patched turn hook, substituting only the command that needs a live combat scene.
+var decrement=AccessTools.Method(typeof(PowerCmd),nameof(PowerCmd.Decrement));
+var offlineTick=AccessTools.Method(typeof(OfflineTangled),nameof(OfflineTangled.Tick));
+harmony.Patch(decrement,prefix:new HarmonyMethod(offlineTick));
+try {
+    await bind.AfterSideTurnEnd(null!,body.Side,[body]);
+    Check(bind.Amount==3,"other participant must not tick Tangled");
+    foreach(int expected in new[]{2,1}){
+        await bind.AfterSideTurnEnd(null!,boundBody.Side,[boundBody]);
+        Check(bind.Amount==expected,"mixed Tangled stacks tick once");
+    }
+    var prefix=AccessTools.Method(typeof(TrainerMod.Patches.TangledDuration),"Prefix");
+    Check((bool)prefix.Invoke(null,[bind,new[]{boundBody},null])!,"final Tangled stack uses vanilla cleanup");
+} finally { harmony.Unpatch(decrement,offlineTick); }
+Console.WriteLine("PASS: Tangled 3 -> 2 -> 1, vanilla last-stack cleanup path and participant isolation");
 var primal = ModelDb.Card<PrimalWildness>().ToMutable();
 Check(primal is TriggerCard && primal.CanonicalKeywords.Contains(TrainerMod.Keywords.TrainerKeywords.Trigger)
     && primal.DynamicVars["HpLoss"].IntValue == 4 && primal.EnergyCost.GetWithModifiers((CostModifiers)0)==1, "Primal Wildness trigger");
@@ -357,18 +398,20 @@ Console.WriteLine("PASS: base cost, local modifiers, skill costs and Claw Flurry
 // Keep real card preview creation and upgrade logic, bypass the scene-only localization service.
 harmony.Patch(AccessTools.Method(typeof(MegaCrit.Sts2.Core.Localization.LocString),"GetRawText"),
     prefix:new HarmonyMethod(typeof(OfflineHover),nameof(OfflineHover.Raw)));
+harmony.Patch(AccessTools.Method(typeof(MegaCrit.Sts2.Core.HoverTips.HoverTipFactory),"Static"),
+    prefix:new HarmonyMethod(typeof(OfflineHover),nameof(OfflineHover.Keyword)));
 harmony.Patch(AccessTools.Method(typeof(MegaCrit.Sts2.Core.HoverTips.HoverTipFactory),"FromKeyword"),
     prefix:new HarmonyMethod(typeof(OfflineHover),nameof(OfflineHover.Keyword)));
 foreach (bool upgraded in new[]{false,true})
-foreach (var origin in new CardModel[]{ModelDb.Card<ForelimbTraining>(),ModelDb.Card<SharpClaw>(),ModelDb.Card<SharpenTrainer>()}){
+foreach (var origin in new CardModel[]{ModelDb.Card<ForelimbTraining>(),ModelDb.Card<SharpClaw>(),ModelDb.Card<SharpenTrainer>(),ModelDb.Card<GatherStrengthTrainer>()}){
     var sample=origin.ToMutable();
     if(upgraded){ sample.UpgradeInternal(true); sample.FinalizeUpgradeInternal(); }
     var preview=sample.HoverTips.OfType<MegaCrit.Sts2.Core.HoverTips.CardHoverTip>().Single().Card;
-    bool plus=upgraded && origin is SharpClaw or SharpenTrainer;
+    bool plus=upgraded && origin is SharpClaw or SharpenTrainer or GatherStrengthTrainer;
     Check(preview is AmbushTrainer && preview.IsUpgraded==plus && preview.DynamicVars["Hits"].IntValue==(plus?3:2),"Claw Flurry preview");
     Check(TrainerStrings.CardsZhs[TrainerStrings.Prefix+origin.Id.Entry+".description"].Contains("[gold]连爪"),"highlight");
 }
-Console.WriteLine("PASS: six Claw Flurry card previews and gold markup");
+Console.WriteLine("PASS: eight Claw Flurry card previews and gold markup");
 var wolfSlot=(WolfCommandPower)ModelDb.Power<WolfCommandPower>().ToMutable();
 var hawkSlot=(HawkCommandPower)ModelDb.Power<HawkCommandPower>().ToMutable();
 var turtleSlot=ModelDb.Power<TurtleCommandPower>();
@@ -416,26 +459,47 @@ form.Instinct=2;
 var handBattle = new MegaCrit.Sts2.Core.Combat.CombatState();
 body.CombatState=handBattle;
 ((List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)handBattle.Allies).Add(body);
+var emptyWolf=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<WolfModel>().ToMutable(),body.Side,null);
+AccessTools.Field(emptyWolf.GetType(),"_petOwner").SetValue(emptyWolf,owner);
+emptyWolf.CombatState=handBattle;
+var shedTail = ModelDb.Card<ShedTailTrainer>().ToMutable();
+shedTail.Owner = owner;
+var tailPlayable = AccessTools.PropertyGetter(typeof(ShedTailTrainer),"IsPlayable");
+Check(BeastCommands.GetBeasts(owner).Contains(body) && !(bool)tailPlayable.Invoke(shedTail,null)!, "Primal Form cannot be sacrificed");
+var party = (List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)handBattle.Allies;
+party.Add(emptyWolf);
+Check((bool)tailPlayable.Invoke(shedTail,null)! && FormationTargets.Living(owner).Single()==emptyWolf,"Shed Tail needs a real beast");
+party.Remove(emptyWolf);
+Console.WriteLine("PASS: Shed Tail with Primal Form alone and with a pet");
+Check(TrainerMod.UI.CommandSlotBar.IsCommandTarget(claw,emptyWolf),"empty wolf slot can accept attack command");
+AccessTools.Field(emptyWolf.GetType(),"_petOwner").SetValue(emptyWolf,null);
+Check(!TrainerMod.UI.CommandSlotBar.IsCommandTarget(claw,emptyWolf),"unowned beast cannot accept command");
+Console.WriteLine("PASS: command target frames for owned beast only");
 var plainAttack=ModelDb.Card<StrikeTrainer>().ToMutable();
 plainAttack.Owner=owner;
 Check(HandGlow(claw) && !claw.CanPlay() && !HandGlow(plainAttack),"only deliverable attack glows without allowing play");
 Check(BeastCommands.GetCommandPower(body)==form && InstinctEngine.EndGain(form,1)==3,"primal slot");
 foreach(CardModel template in new CardModel[]{ModelDb.Card<RushTrainer>(),ModelDb.Card<GuardMaster>(),
-    ModelDb.Card<BeastWithin>(),ModelDb.Card<ToughHideTrainer>(),ModelDb.Card<WoundedBeast>(),ModelDb.Card<AllOutAttack>()}){
+    ModelDb.Card<BeastWithin>(),ModelDb.Card<ToughHideTrainer>(),ModelDb.Card<WoundedBeast>(),ModelDb.Card<GatherStrengthTrainer>(),ModelDb.Card<AllOutAttack>()}){
     var command=template.ToMutable();
     command.Owner=owner;
     foreach(bool plus in new[]{false,true}){
         if(plus){command.UpgradeInternal(true);command.FinalizeUpgradeInternal();}
+        Check(TrainerMod.UI.CommandSlotBar.IsCommandTarget(command,body),"gold frame for optional command "+command.Id);
         Check(TrainerCommandCard.UsesSlotDrop(command) && command.IsValidTarget(null) &&
             command.IsValidTarget(body) && command.CanPlayTargeting(body),command.Id+" direct and primal slot");
     }
 }
 Check(!TrainerCommandCard.UsesSlotDrop(claw) && !claw.IsValidTarget(null),"targeted attack still requires target");
-Console.WriteLine("PASS: six optional command drops, base and upgraded, including Primal Form");
+Console.WriteLine("PASS: seven optional command drops, base and upgraded, including Primal Form");
+Check(TrainerMod.UI.CommandSlotBar.IsCommandTarget(claw,body) &&
+    !TrainerMod.UI.CommandSlotBar.IsCommandTarget(plainAttack,body) &&
+    !TrainerMod.UI.CommandSlotBar.IsCommandTarget(null,body),"targeted command and no ordinary/cancel frames");
 Check(!blockedGuard.CanPlay() && blockedGuard.CanPlayTargeting(body), "skill may only be delivered");
 Check(!claw.CanPlay() && claw.CanPlayTargeting(body), "attack may only be delivered");
 OfflineRestriction.Reason |= UnplayableReason.EnergyCostTooHigh;
 Check(!HandGlow(claw),"unaffordable command stays dark");
+Check(!TrainerMod.UI.CommandSlotBar.IsCommandTarget(claw,body),"no frame when unaffordable");
 body.CombatState=null;
 Check(!blockedGuard.CanPlayTargeting(body), "targeting rejects insufficient energy");
 harmony.Unpatch(checkPlay, simulateBlock);
@@ -463,9 +527,9 @@ ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>().ToMutable().Appl
 Check(TakeCoverTrainer.CountStrong([body,teammate])==2,"cover counts other units");
 Console.WriteLine("PASS: Take Cover strength threshold and multiple units");
 var rabbit=(RabbitCommandPower)ModelDb.Power<RabbitCommandPower>().ToMutable();
-Check(Enumerable.Range(1,5).Count(_=>rabbit.CountDraw())==2 && rabbit.CountDraw(),"rabbit carries odd draw");
+Check(Enumerable.Range(1,8).Where(_=>rabbit.CountDraw()).SequenceEqual(new[]{3,6}) && rabbit.CountDraw(),"rabbit triggers on draws 3, 6 and 9");
 var freshRabbit=(RabbitCommandPower)ModelDb.Power<RabbitCommandPower>().ToMutable();
-Check(!freshRabbit.CountDraw() && freshRabbit.CountDraw(),"rabbit starts clean");
+Check(!freshRabbit.CountDraw() && !freshRabbit.CountDraw() && freshRabbit.CountDraw(),"rabbit starts clean");
 var rend=ModelDb.Card<RendTrainer>().ToMutable();
 AccessTools.Field(owner.GetType(),"<Deck>k__BackingField").SetValue(owner,new CardPile(PileType.Deck));
 rend.Owner=owner;
@@ -507,6 +571,20 @@ var discard=new CardPile(PileType.Discard);
 var draw=new CardPile(PileType.Draw);
 AccessTools.Field(piles.GetType(),"_piles").SetValue(piles,new[]{discard,draw});
 AccessTools.Field(owner.GetType(),"<PlayerCombatState>k__BackingField").SetValue(owner,piles);
+var dynamite=(TimedDynamiteTrainer)ModelDb.Card<TimedDynamiteTrainer>().ToMutable();
+dynamite.Owner=owner;
+((List<CardModel>)discard.Cards).Add(dynamite);
+List<CardModel> mix=[dynamite,claw];
+dynamite.ModifyShuffleOrder(owner,mix,false);
+Check(mix.SequenceEqual([claw]) && dynamite.Pile==discard && dynamite.EnergyCost.Canonical==99,"dynamite stays discarded");
+Check(dynamite.Spend(19)==0 && dynamite.DynamicVars["Remaining"].IntValue==1 &&
+    dynamite.Spend(3)==1 && dynamite.DynamicVars["Remaining"].IntValue==18 &&
+    dynamite.Spend(38)==2 && dynamite.DynamicVars["Remaining"].IntValue==20,"dynamite carry");
+((List<CardModel>)discard.Cards).Remove(dynamite);
+var flank=(FlankTrainer)ModelDb.Card<FlankTrainer>().ToMutable();
+Check(flank.AtEdge([flank]) && flank.AtEdge([flank,claw]) && flank.AtEdge([claw,flank])
+    && !flank.AtEdge([claw,flank,dynamite]) && !flank.AtEdge([]),"flank both edges");
+Console.WriteLine("PASS: Flank edges, Dynamite shuffle and energy carry");
 var chainInDiscard=ModelDb.Card<ChainTrap>().ToMutable();
 var chainInDraw=ModelDb.Card<ChainTrap>().ToMutable();
 chainInDiscard.Owner=owner;
@@ -519,7 +597,7 @@ Check(shuffled.Count==3,"opening shuffle unchanged");
 chainInDiscard.ModifyShuffleOrder(owner,shuffled,false);
 chainInDraw.ModifyShuffleOrder(owner,shuffled,false);
 Check(shuffled.SequenceEqual(new[]{claw,chainInDraw}) && chainInDiscard.Pile==discard,"only discarded chain stays");
-Console.WriteLine("PASS: Rabbit draw pairs, Rend, hawk exhaust and Chain Trap reshuffle");
+Console.WriteLine("PASS: Rabbit every third draw, Rend, hawk exhaust and Chain Trap reshuffle");
 var commands = new CardPile(TrainerMod.Content.Piles.CommandPile.CommandPileType);
 AccessTools.Field(piles.GetType(),"_piles").SetValue(piles,new[]{discard,draw,commands});
 var emptySlot=(WolfCommandPower)Attach<WolfCommandPower>(1);
@@ -550,7 +628,7 @@ Check(BeastCommands.CommandAnimation(body,ModelDb.Card<BeastWithin>().Type)==("C
 Check(BeastCommands.CommandAnimation(body,claw.Type)==("Attack",trainerModel.AttackAnimDelay),"claw uses attack");
 Console.WriteLine("PASS: primal form command animations for Rush, Beast Within and Claw Flurry");
 var trapPool=SetTrapsTrainerPower.Candidates(cards.Select(t=>ModelDb.GetById<CardModel>(ModelDb.GetId(t)))).ToArray();
-Check(trapPool.Length==15 && trapPool.Any(c=>c is LandMineTrainer) && !trapPool.Any(c=>c is SnareTrap or DeathTrap or PrimalWildness),"trap pool "+trapPool.Length);
+Check(trapPool.Length==18 && trapPool.Any(c=>c is InspectTrainer) && trapPool.Any(c=>c is LandMineTrainer) && !trapPool.Any(c=>c is SnareTrap or DeathTrap or PrimalWildness),"trap pool "+trapPool.Length);
 var foreign=(MegaCrit.Sts2.Core.Entities.Players.Player)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(owner.GetType());
 var ironclad=System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MegaCrit.Sts2.Core.Models.Characters.Ironclad));
 AccessTools.Field(owner.GetType(),"<Character>k__BackingField").SetValue(foreign,ironclad);
@@ -620,9 +698,33 @@ HandNeighbors.Remember([leftWind,claw,rightWind,farWind],claw);
 Check(HandNeighbors.Adjacent(claw,leftWind) && HandNeighbors.Adjacent(claw,rightWind) && !HandNeighbors.Adjacent(claw,farWind),"wind neighbors");
 var muster=Attach<MusterTrainerPower>(1);
 Check(muster.ShouldPlay(claw,default),"muster delayed");
-await muster.AfterEnergyReset(owner);
-Check(!muster.ShouldPlay(claw,default) && muster.ShouldPlay(guard,default) && TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw,blocked,body),"muster restriction");
-Console.WriteLine("PASS: Harvest cost, Tailwind neighbors and Muster restriction");
+await muster.AfterEnergyReset(foreign);
+Check(body.GetPower<MusterTrainerPower>()==muster,"other player does not start restriction");
+var removePower=AccessTools.Method(typeof(PowerCmd),"Remove",[typeof(PowerModel)]);
+var applyPower=typeof(PowerCmd).GetMethods().Single(m=>m.Name=="Apply" && !m.IsGenericMethod && m.GetParameters()[1].ParameterType==typeof(PowerModel));
+var mockRemove=AccessTools.Method(typeof(OfflineMuster),"Remove");
+var mockApply=AccessTools.Method(typeof(OfflineMuster),"Apply");
+harmony.Patch(removePower,prefix:new HarmonyMethod(mockRemove));
+harmony.Patch(applyPower,prefix:new HarmonyMethod(mockApply));
+body.CombatState=battle;
+try {
+    await muster.AfterEnergyReset(owner);
+    var current=body.GetPower<MusterActivePower>();
+    Check(body.GetPower<MusterTrainerPower>()==null && current!=null,"Muster changes power");
+    Check(!current!.ShouldPlay(claw,default) && current.ShouldPlay(guard,default) && TrainerMod.Patches.CommandCanPlayPatch.AllowsDelivery(claw,blocked,body),"muster restriction");
+    var next=Attach<MusterTrainerPower>(1);
+    await current.AfterSideTurnEnd(null!,body.Side,[foreignBody]);
+    Check(body.GetPower<MusterActivePower>()==current,"other turn");
+    await current.AfterSideTurnEnd(null!,body.Side,[body]);
+    Check(body.GetPower<MusterActivePower>()==null && body.GetPower<MusterTrainerPower>()==next,"next Muster survives");
+    await next.AfterEnergyReset(owner);
+    await body.GetPower<MusterActivePower>()!.AfterSideTurnEnd(null!,body.Side,[body]);
+    Check(body.GetPower<MusterActivePower>()==null && body.GetPower<MusterTrainerPower>()==null,"restriction ends");
+} finally {
+    harmony.Unpatch(removePower,mockRemove);
+    harmony.Unpatch(applyPower,mockApply);
+}
+Console.WriteLine("PASS: Harvest cost, Tailwind neighbors, Muster power swap and consecutive turns");
 body.CombatState=battle;
 var mined=(LandMineTrainer)ModelDb.Card<LandMineTrainer>().ToMutable();
 mined.Owner=owner;
@@ -644,13 +746,23 @@ Check(inSlot.EnergyCost.GetWithModifiers(CostModifiers.Local)==1,"sharpened claw
 var returnedClaw=emptySlot.Take(0)!.LiveCard!;
 Check(returnedClaw==sharpened && returnedClaw.EnergyCost.GetWithModifiers(CostModifiers.Local)==1,"replaced claw costs one");
 Console.WriteLine("PASS: mine entry, fuse snapshot and Sharpen delivery");
-var cull=ModelDb.Card<CullTrainer>().ToMutable();
-cull.Owner=owner;
+var cullRun=DispatchProxy.Create<MegaCrit.Sts2.Core.Runs.IRunState, PreviewRun>();
+await MegaCrit.Sts2.Core.Hooks.Hook.AfterCurrentHpChanged(cullRun,battle,foreignBody,-8);
+await MegaCrit.Sts2.Core.Hooks.Hook.AfterCurrentHpChanged(cullRun,battle,body,2);
+await MegaCrit.Sts2.Core.Hooks.Hook.AfterCurrentHpChanged(cullRun,battle,body,-3);
+var cull=battle.CreateCard<CullTrainer>(owner);
+int CullCost(CardModel c)=>c.EnergyCost.GetWithModifiers(CostModifiers.Local);
+Check(CullCost(cull)==8,"Cull includes losses before generation, not healing");
 ((List<CardModel>)draw.Cards).Add(cull);
-await cull.AfterCurrentHpChanged(foreignBody,-8);
-await cull.AfterCurrentHpChanged(body,2);
-await cull.AfterCurrentHpChanged(body,-3);
-Check(cull.EnergyCost.GetWithModifiers(CostModifiers.Local)==8,"Cull once per loss, never on healing");
+await cull.AfterCardEnteredCombat(cull);
+var copyCull=battle.CloneCard(cull);
+((List<CardModel>)draw.Cards).Add(copyCull);
+await copyCull.AfterCardEnteredCombat(copyCull);
+Check(CullCost(cull)==8 && CullCost(copyCull)==8,"Cull copy and pile entry do not double count");
+((PreviewRun)cullRun).Listeners=[cull,copyCull];
+await MegaCrit.Sts2.Core.Hooks.Hook.AfterCurrentHpChanged(cullRun,battle,body,-1);
+Check(CullCost(cull)==7 && CullCost(copyCull)==7 && CullCost(battle.CreateCard<CullTrainer>(owner))==7,"Cull counts once across copies");
+Check(CullLossHistory.Count(handBattle)==0,"separate combat history");
 var volley=ModelDb.Card<VolleyTrainer>().ToMutable();
 volley.Owner=owner;
 ((List<CardModel>)draw.Cards).Add(volley);
@@ -724,6 +836,69 @@ var petStrength = ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>(
 petStrength.ApplyInternal(frontPet, 6, true);
 ((PreviewRun)run).Listeners = [strength, petStrength];
 body.CombatState = frontPet.CombatState = battle;
+Check(AccessTools.Property(typeof(MegaCrit.Sts2.Core.Nodes.Combat.NTargetManager),"HoveredNode")!=null,
+    "Blood Rite game hover property");
+var wolfArea = new Godot.Rect2(100,200,240,150);
+var bearArea = new Godot.Rect2(500,70,-200,280);
+var cursor = new Godot.Vector2(335,240);
+Check(TrainerMod.Patches.BloodRiteBodyTarget.Distance(wolfArea,new(220,275))==0
+    && float.IsPositiveInfinity(TrainerMod.Patches.BloodRiteBodyTarget.Distance(wolfArea,new(220,180)))
+    && TrainerMod.Patches.BloodRiteBodyTarget.Distance(bearArea,cursor) < TrainerMod.Patches.BloodRiteBodyTarget.Distance(wolfArea,cursor),
+    "Blood Rite body, outside, mirrored and overlapping beasts");
+var riteBattle = new MegaCrit.Sts2.Core.Combat.CombatState();
+var riteOwner = (MegaCrit.Sts2.Core.Entities.Players.Player)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(owner.GetType());
+var riteBody = new MegaCrit.Sts2.Core.Entities.Creatures.Creature(riteOwner,60,60);
+AccessTools.Field(owner.GetType(),"<Creature>k__BackingField").SetValue(riteOwner,riteBody);
+var riteWolf = new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<WolfModel>().ToMutable(),riteBody.Side,null);
+AccessTools.Field(riteWolf.GetType(),"_petOwner").SetValue(riteWolf,riteOwner);
+var riteEnemy = new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<RatModel>().ToMutable(),MegaCrit.Sts2.Core.Combat.CombatSide.Enemy,null);
+riteBody.CombatState=riteWolf.CombatState=riteEnemy.CombatState=riteBattle;
+((List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)riteBattle.Allies).AddRange([riteBody,riteWolf]);
+((List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>)riteBattle.Enemies).Add(riteEnemy);
+foreach(var loc in new[]{TrainerStrings.CardsZhs,TrainerStrings.CardsEng})
+    Check(loc[TrainerStrings.Prefix+"BLOOD_RITE.description"].Contains("[gold]"+loc[TrainerStrings.Prefix+"ANYONE.title"]+"[/gold]") &&
+        !string.IsNullOrWhiteSpace(loc[TrainerStrings.Prefix+"ANYONE.description"]),"Blood Rite Any hover and markup");
+var collar = (GiantCollar)ModelDb.Relic<GiantCollar>().MutableClone();
+collar.Owner=riteOwner;
+var wolfRank=(WolfCommandPower)ModelDb.Power<WolfCommandPower>().ToMutable();
+wolfRank.ApplyInternal(riteWolf,1,true);
+wolfRank.AssignRank(1);
+Check(collar.Matches(riteWolf) && !collar.Matches(frontPet) && !collar.Matches(riteBody),"collar rank and owner");
+Check(!FormationTargets.Living(owner).Contains(body) && FormationTargets.Living(riteOwner).Single()==riteWolf,"real pets only");
+Console.WriteLine("PASS: Giant Collar front rank and owner, formation targets");
+var rite = ModelDb.Card<BloodRite>().ToMutable();
+rite.Owner=riteOwner;
+foreach(bool plus in new[]{false,true}){
+    if(plus){rite.UpgradeInternal(true);rite.FinalizeUpgradeInternal();}
+    Check(TrainerCard.CanTargetBeasts(rite) && BeastCommands.IsOwnedBeast(riteWolf,riteOwner)
+        && rite.IsValidTarget(riteWolf) && rite.IsValidTarget(riteBody) && rite.IsValidTarget(riteEnemy)
+        && !rite.IsValidTarget(frontPet) && !rite.IsValidTarget(null)
+        && !TrainerMod.Keywords.TrainerKeywords.IsCommand(rite),"Blood Rite targets without assignment");
+}
+Console.WriteLine("PASS: Blood Rite and upgrade target wolf, player and enemy without assignment");
+var sharedMark=(PursuitPower)ModelDb.Power<PursuitPower>().ToMutable();
+sharedMark.Applier=foreignBody;
+sharedMark.ApplyInternal(riteEnemy,2,true);
+decimal PursuitMultiplier(MegaCrit.Sts2.Core.Entities.Creatures.Creature actor) =>
+    sharedMark.ModifyDamageMultiplicative(riteEnemy,10,move,actor,null,null);
+Check(PursuitMultiplier(riteWolf)==1.5m && PursuitMultiplier(body)==1.5m && PursuitMultiplier(riteBody)==1m,
+    "Pursuit benefits teammate wolf and Primal Form, not normal player");
+Check(PowerCmd.FindExistingInstanceForStacking(ModelDb.Power<PursuitPower>(),riteEnemy,riteBody)==sharedMark,
+    "Pursuit shares duration across appliers");
+var otherEnemy=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<BearModel>().ToMutable(),riteEnemy.Side,null);
+var unmarkedEnemy=new MegaCrit.Sts2.Core.Entities.Creatures.Creature(ModelDb.Monster<HawkModel>().ToMutable(),riteEnemy.Side,null);
+var huntTargets=new[]{unmarkedEnemy,otherEnemy,riteEnemy};
+Check(PursuitPower.Candidates(huntTargets).Single()==riteEnemy,"shared target");
+var ownMark=(PursuitPower)ModelDb.Power<PursuitPower>().ToMutable();
+ownMark.Applier=riteBody;
+ownMark.ApplyInternal(otherEnemy,3,true);
+var markedTargets=PursuitPower.Candidates(huntTargets);
+var huntRng=new MegaCrit.Sts2.Core.Random.Rng(123);
+Check(markedTargets.Count==2 && Enumerable.Range(0,50).Select(_=>huntRng.NextItem(markedTargets)).ToHashSet().SetEquals([riteEnemy,otherEnemy]),
+    "Pursuit random selection from distinct marked enemies");
+Check(sharedMark.ModifyDamageMultiplicative(unmarkedEnemy,10,move,riteWolf,null,null)==1m &&
+    PursuitPower.Candidates([unmarkedEnemy]).Single()==unmarkedEnemy,"Pursuit only boosts marked targets");
+Console.WriteLine("PASS: shared Pursuit damage, duration, Primal Form and random marked targets");
 var hover = (AmbushTrainer)claw.ClonePreservingMutability();
 hover.PreviewActor = frontPet;
 hover.UpdateDynamicVarPreview(CardPreviewMode.Normal, null, hover.DynamicVars);
@@ -752,5 +927,26 @@ static class OfflineHover {
     public static bool Raw(ref string __result){__result="";return false;}
     public static bool Keyword(ref MegaCrit.Sts2.Core.HoverTips.IHoverTip __result){
         __result=default(MegaCrit.Sts2.Core.HoverTips.HoverTip);return false;
+    }
+}
+
+static class OfflineTangled {
+    public static bool Tick(PowerModel __0,ref Task __result){
+        __0.SetAmount(__0.Amount-1,true);
+        __result=Task.CompletedTask;
+        return false;
+    }
+}
+
+static class OfflineMuster {
+    public static bool Remove(PowerModel __0,ref Task __result){
+        __0.RemoveInternal();
+        __result=Task.CompletedTask;
+        return false;
+    }
+    public static bool Apply(PowerModel __1,MegaCrit.Sts2.Core.Entities.Creatures.Creature __2,decimal __3,ref Task __result){
+        __1.ApplyInternal(__2,__3,true);
+        __result=Task.CompletedTask;
+        return false;
     }
 }

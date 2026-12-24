@@ -46,13 +46,13 @@ public sealed class WoundedBeast() : TrainerCommandCard(1, CardType.Skill, CardR
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
 
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<StrengthPower>(2)];
-    protected override void OnUpgrade() => DynamicVars.Strength.UpgradeValueBy(1);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("HpLoss", 3), new PowerVar<StrengthPower>(2)];
+    protected override void OnUpgrade() => DynamicVars["HpLoss"].UpgradeValueBy(-1);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => await Boost(ctx, Owner.Creature);
     public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth) => Boost(ctx, beast);
     private async Task<bool> Boost(PlayerChoiceContext ctx, Creature target)
     {
-        await LegionEffects.Lose(ctx, target, 3, this);
+        await LegionEffects.Lose(ctx, target, DynamicVars["HpLoss"].IntValue, this);
         if (target.IsAlive) await PowerCmd.Apply<StrengthPower>(ctx, target, DynamicVars.Strength.BaseValue, target, this);
         return true;
     }
@@ -68,6 +68,26 @@ public sealed class SelfBind() : TrainerCard(1, CardType.Skill, CardRarity.Commo
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
         await PowerCmd.Apply<TangledPower>(ctx, Owner.Creature, 2, Owner.Creature, this);
+    }
+}
+
+public sealed class GatherStrengthTrainer() : TrainerCommandCard(1, CardType.Skill, CardRarity.Common, TargetType.Self)
+{
+    public override bool GainsBlock => true;
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(2, ValueProp.Move)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>(IsUpgraded);
+    protected override void OnUpgrade() { }
+    protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => Resolve(Owner.Creature, play);
+    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth) => Resolve(beast, null);
+
+    private async Task<bool> Resolve(Creature actor, CardPlay? play)
+    {
+        if (!actor.IsAlive || actor.CombatState is not { } battle) return false;
+        await CreatureCmd.GainBlock(actor, DynamicVars.Block, play, fast: play == null);
+        var claw = battle.CreateCard<AmbushTrainer>(Owner);
+        if (IsUpgraded) CardCmd.Upgrade(claw);
+        await CardPileCmd.AddGeneratedCardToCombat(claw, PileType.Hand, Owner);
+        return true;
     }
 }
 
@@ -94,9 +114,6 @@ public sealed class Pursuit() : TrainerCard(1, CardType.Skill, CardRarity.Uncomm
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (play.Target is not { } target || CombatState == null) return;
-        foreach (var enemy in CombatState.Enemies.ToList())
-            foreach (var old in enemy.Powers.OfType<PursuitPower>().Where(p => p.Applier == Owner.Creature && enemy != target).ToList())
-                await PowerCmd.Remove(old);
         await PowerCmd.Apply<PursuitPower>(ctx, target, IsUpgraded ? 3 : 2, Owner.Creature, this);
     }
 }

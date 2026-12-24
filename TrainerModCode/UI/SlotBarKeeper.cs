@@ -41,6 +41,7 @@ public partial class SlotBarKeeper : Node
 
     public override void _Process(double delta)
     {
+        CommandSlotBar.UpdateTargetFrames(delta);
         _scanTimer += delta;
         if (_scanTimer < 0.5) return;
         _scanTimer = 0;

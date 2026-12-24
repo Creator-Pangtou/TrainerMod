@@ -27,19 +27,27 @@ namespace TrainerMod.Content.Powers;
 
 public sealed class MusterTrainerPower : LegionPower
 {
-    private bool active;
     public override PowerStackType StackType => PowerStackType.Single;
-    public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
-    public override Task AfterEnergyReset(Player player)
+
+    public override async Task AfterEnergyReset(Player player)
     {
-        if (player == Owner.Player) active = true;
-        return Task.CompletedTask;
+        var owner = Owner;
+        if (player != owner.Player) return;
+        await PowerCmd.Remove(this);
+        await PowerCmd.Apply<MusterActivePower>(new BlockingPlayerChoiceContext(), owner, 1, owner, null);
     }
+}
+
+public sealed class MusterActivePower : LegionPower
+{
+    public override PowerStackType StackType => PowerStackType.Single;
+
     public override bool ShouldPlay(CardModel card, AutoPlayType autoPlayType) =>
-        !active || card.Owner != Owner.Player || card.Type != CardType.Attack;
+        card.Owner != Owner.Player || card.Type != CardType.Attack;
+
     public override async Task AfterSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
     {
-        if (active && side == CombatSide.Player && participants.Contains(Owner))
+        if (side == CombatSide.Player && participants.Contains(Owner))
             await PowerCmd.Remove(this);
     }
 }

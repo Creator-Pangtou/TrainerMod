@@ -22,10 +22,14 @@ using MegaCrit.Sts2.Core.HoverTips;
 
 namespace TrainerMod.Content.Cards;
 
-public sealed class Advance() : TrainerCard(3,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
+public sealed class Advance() : TrainerCard(0,CardType.Skill,CardRarity.Uncommon,TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Instinct, TrainerHoverTips.Beasts];
-    protected override void OnUpgrade() => EnergyCost.UpgradeBy(-1);
-    protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>
-        InstinctEngine.Grant(ctx,Owner,_ => 3);
+    protected override bool HasEnergyCostX => true;
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Retain);
+    protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
+    {
+        int amount = ResolveEnergyXValue();
+        return amount > 0 ? InstinctEngine.Grant(ctx, Owner, _ => amount) : Task.CompletedTask;
+    }
 }

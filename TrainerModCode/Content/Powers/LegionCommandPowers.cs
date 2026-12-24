@@ -9,11 +9,12 @@ public sealed class RatCommandPower : BeastCommandPower { }
 public sealed class TurtleCommandPower : BeastCommandPower { }
 public sealed class RabbitCommandPower : BeastCommandPower
 {
-    private bool oddDraw;
+    private int draws;
     internal bool CountDraw()
     {
-        oddDraw = !oddDraw;
-        return !oddDraw;
+        if (++draws < 3) return false;
+        draws = 0;
+        return true;
     }
 
     public override Task AfterCardDrawn(PlayerChoiceContext ctx, CardModel card, bool fromHandDraw)

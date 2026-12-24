@@ -20,6 +20,9 @@ public static class TrainerHoverTips
         new LocString("cards", TrainerStrings.Prefix + "INSTINCT.title"),
         new LocString("cards", TrainerStrings.Prefix + "INSTINCT.description"), null);
     public static IHoverTip Command => HoverTipFactory.FromKeyword(TrainerMod.Keywords.TrainerKeywords.Command);
+    public static IHoverTip Anyone => new HoverTip(
+        new LocString("cards", TrainerStrings.Prefix + "ANYONE.title"),
+        new LocString("cards", TrainerStrings.Prefix + "ANYONE.description"), null);
     public static IHoverTip Beasts => new HoverTip(
         new LocString("cards", TrainerStrings.Prefix + "BEASTS.title"),
         new LocString("cards", TrainerStrings.Prefix + "BEASTS.description"), null);

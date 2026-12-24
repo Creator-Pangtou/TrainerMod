@@ -1,7 +1,7 @@
 extends SceneTree
 func _init():
     if not ProjectSettings.load_resource_pack(OS.get_cmdline_user_args()[0]): quit(1); return
-    for relic in ["bone_whistle", "bone_horn"]:
+    for relic in ["bone_whistle", "bone_horn", "giant_collar"]:
         for part in [relic, relic + "_outline", "big/" + relic]:
             var icon = load("res://TrainerMod/images/relics/" + part + ".png")
             var side = 256 if part.begins_with("big/") else 128

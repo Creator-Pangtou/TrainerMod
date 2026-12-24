@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -125,18 +126,24 @@ public sealed class MusterTrainer() : TrainerCard(1, CardType.Skill, CardRarity.
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
         await PowerCmd.Apply<EnergyNextTurnPower>(ctx, Owner.Creature, DynamicVars["Energy"].BaseValue, Owner.Creature, this);
-        await PowerCmd.Apply<MusterTrainerPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
+        if (Owner.Creature.GetPower<MusterTrainerPower>() == null)
+            await PowerCmd.Apply<MusterTrainerPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
     }
 }
 
-public sealed class InspectTrainer() : TrainerCard(0, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
+public sealed class InspectTrainer() : TriggerCard(0, CardType.Skill, CardRarity.Rare, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger)];
     protected override void OnUpgrade() => AddKeyword(CardKeyword.Retain);
+    public override Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player) =>
+        player == Owner && player.PlayerCombatState?.TurnNumber <= 1 ? TriggerAsync(ctx) : Task.CompletedTask;
+
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
-        var triggers = Owner.PlayerCombatState!.Hand.Cards.Where(c => c.Keywords.Contains(TrainerKeywords.Trigger)).ToList();
-        if (triggers.Count > 0) await CardCmd.DiscardAndDraw(ctx, triggers, triggers.Count);
+        if (Owner.PlayerCombatState?.Hand.Cards.Count is not > 0) return;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.DiscardSelectionPrompt, 0, 2);
+        var selected = (await CardSelectCmd.FromHandForDiscard(ctx, Owner, prefs, null, this)).ToList();
+        if (selected.Count > 0) await CardCmd.DiscardAndDraw(ctx, selected, selected.Count);
     }
 }
 
@@ -174,7 +181,7 @@ public sealed class VolleyTrainer() : TrainerCard(1, CardType.Attack, CardRarity
     }
 }
 
-public sealed class LandMineTrainer() : TriggerCard(2, CardType.Attack, CardRarity.Common, TargetType.AllEnemies)
+public sealed class LandMineTrainer() : TriggerCard(3, CardType.Attack, CardRarity.Common, TargetType.AllEnemies)
 {
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(10, ValueProp.Move)];
@@ -230,8 +237,8 @@ public sealed class FeastTrainer() : TrainerCard(1, CardType.Skill, CardRarity.U
 public sealed class BoulderTrapTrainer() : TriggerCard(2, CardType.Attack, CardRarity.Uncommon, TargetType.RandomEnemy)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(5, ValueProp.Move)];
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(5, ValueProp.Move), new PowerVar<StrengthPower>(1)];
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(3);
     private bool initialEntry;
     public override async Task BeforeCombatStart()
     {
@@ -249,7 +256,7 @@ public sealed class BoulderTrapTrainer() : TriggerCard(2, CardType.Attack, CardR
         if (CombatState == null) return;
         var enemies = CombatState.HittableEnemies.Where(c => c.IsAlive).ToList();
         if (enemies.Count > 0 && Owner.RunState.Rng.CombatTargets.NextItem(enemies) is { } enemy)
-            await PowerCmd.Apply<StrengthPower>(ctx, enemy, IsUpgraded ? -2 : -1, Owner.Creature, this);
+            await PowerCmd.Apply<StrengthPower>(ctx, enemy, -DynamicVars.Strength.BaseValue, Owner.Creature, this);
     }
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
@@ -269,34 +276,40 @@ public sealed class RelentlessTrainer() : TriggerGuard(2, CardRarity.Rare, 2, 1)
     }
 }
 
-public sealed class CullTrainer() : TrainerCommandCard(10, CardType.Attack, CardRarity.Rare, TargetType.AllEnemies)
+public sealed class CullTrainer() : TrainerCard(10, CardType.Attack, CardRarity.Rare, TargetType.AllEnemies)
 {
-    public override bool CanTargetOwnBeast => IsUpgraded;
-    public override IEnumerable<CardKeyword> CanonicalKeywords => [];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [EnergyHoverTip];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandDamageVar(16), new EnergyVar(1)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(16, ValueProp.Move), new EnergyVar(1)];
     protected override void OnUpgrade()
     {
-        AddKeyword(TrainerKeywords.Command);
+        DynamicVars.Damage.UpgradeValueBy(4);
     }
+    // Clones carry both the combat cost modifiers and the number already applied.
+    private int discountedLosses;
+    internal void SyncCost(ICombatState combat)
+    {
+        int total = CullLossHistory.Count(combat);
+        if (total <= discountedLosses) return;
+        EnergyCost.AddThisCombat(discountedLosses - total);
+        discountedLosses = total;
+        InvokeEnergyCostChanged();
+    }
+
     public override Task AfterCurrentHpChanged(Creature creature, decimal delta)
     {
-        if (delta < 0 && CombatState != null)
-        {
-            EnergyCost.AddThisCombat(-1);
-            InvokeEnergyCostChanged();
-        }
+        if (delta < 0 && CombatState is { } combat) SyncCost(combat);
         return Task.CompletedTask;
     }
+
+    public override Task AfterCardEnteredCombat(CardModel card)
+    {
+        if (card == this && CombatState is { } combat) SyncCost(combat);
+        return Task.CompletedTask;
+    }
+
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (CombatState != null)
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).TargetingAllOpponents(CombatState).Execute(ctx);
-    }
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
-    {
-        if (!IsUpgraded || !beast.IsAlive || beast.CombatState == null) return false;
-        await AttackAsBeast(ctx, beast, null);
-        return true;
     }
 }

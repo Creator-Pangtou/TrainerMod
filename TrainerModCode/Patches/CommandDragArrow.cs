@@ -15,6 +15,8 @@ internal static class CommandDragArrow
     private static readonly Action<NCardPlay> CenterCard =
         AccessTools.Method(typeof(NCardPlay), "CenterCard").CreateDelegate<Action<NCardPlay>>();
     private static NMouseCardPlay? active;
+    internal static bool IsTargeting(TrainerCommandCard card) =>
+        active != null && GodotObject.IsInstanceValid(active) && active.Holder?.CardModel == card;
     private static NTargetingArrow? arrow;
     private static bool highlighted;
 

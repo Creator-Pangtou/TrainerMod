@@ -162,7 +162,7 @@ public sealed class BlastTrap() : TriggerCard(2, CardType.Attack, CardRarity.Com
 public sealed class ReserveFood() : TriggerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(2)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(1)];
     protected override void OnUpgrade() => DynamicVars["Energy"].UpgradeValueBy(1);
     public override Task AfterEnergySpent(CardModel card, int amount) =>
         card != this && card.Owner == Owner && amount > 0 && Owner.PlayerCombatState?.Energy == 0

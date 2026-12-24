@@ -71,6 +71,54 @@ internal static class CommandSlotBar
 
     public static bool HasWidgets => Widgets.Count != 0;
     private static Control? HoveredWidget;
+    private static TrainerCommandCard? shownCommand;
+    private static double refreshIn;
+
+    internal static bool IsCommandTarget(CardModel? card, Creature beast) =>
+        card is TrainerCommandCard { CanTargetOwnBeast: true } &&
+        BeastCommands.IsOwnedBeast(beast, card.Owner) && card.CanPlayTargeting(beast);
+
+    internal static void UpdateTargetFrames(double delta)
+    {
+        if (!HasWidgets) return;
+        var command = Patches.CommandTargeting.DraggedCard as TrainerCommandCard;
+        bool targeting = command != null && (NTargetManager.Instance?.IsInSelection == true ||
+            Patches.CommandDragArrow.IsTargeting(command));
+        if (!targeting && shownCommand == null) return;
+        if (targeting && shownCommand == command && (refreshIn -= delta) > 0) return;
+        shownCommand = targeting ? command : null;
+        refreshIn = 0.08;
+        foreach (var (beast, widget) in Widgets)
+        {
+            if (!GodotObject.IsInstanceValid(widget) || !widget.IsInsideTree()) continue;
+            bool show = targeting && widget.IsVisibleInTree() && IsCommandTarget(command, beast);
+            var frame = widget.GetNodeOrNull<Control>("CommandTargetFrame");
+            if (show && frame == null) frame = CreateTargetFrame(widget);
+            if (frame != null && frame.Visible != show) frame.Visible = show;
+        }
+    }
+
+    private static Control? CreateTargetFrame(Control widget)
+    {
+        // Copy only the native corner artwork. The creature keeps its own selection and tweens.
+        var source = widget.GetParent().GetNodeOrNull<NSelectionReticle>("%SelectionReticle");
+        if (source == null || source.Duplicate(0) is not Control frame) return null;
+        const float scale = 0.62f;
+        frame.Name = "CommandTargetFrame";
+        frame.UniqueNameInOwner = false;
+        frame.Modulate = Colors.White;
+        frame.MouseFilter = Control.MouseFilterEnum.Ignore;
+        foreach (var child in frame.FindChildren("*", "Control", true, false).OfType<Control>())
+            child.MouseFilter = Control.MouseFilterEnum.Ignore;
+        widget.AddChild(frame);
+        frame.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        frame.CustomMinimumSize = Vector2.Zero;
+        frame.PivotOffset = Vector2.Zero;
+        frame.Scale = Vector2.One * scale;
+        frame.Size = (widget.Size + new Vector2(10, 8)) / scale;
+        frame.Position = (widget.Size - frame.Size * scale) * 0.5f;
+        return frame;
+    }
 
     private static Texture2D? _dashedFrame;
     private static IHoverTip? _emptySlotTip;

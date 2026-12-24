@@ -33,29 +33,36 @@ public sealed class PursuitPower : LegionPower
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
     public override PowerType Type => PowerType.Debuff;
-    public override PowerInstanceType InstanceType => PowerInstanceType.InstancedPerApplier;
     public override decimal ModifyDamageMultiplicative(Creature? target, decimal amount, ValueProp props,
         Creature? dealer, CardModel? cardSource, CardPlay? cardPlay) =>
-        target == Owner && Applier?.Player is { } player && BeastCommands.IsOwnedBeast(dealer,player)
-            && props.IsPoweredAttack() ? 1.5m : 1m;
+        target == Owner && props.IsPoweredAttack() && dealer != null &&
+        BeastCommands.IsOwnedBeast(dealer, dealer.PetOwner ?? dealer.Player) ? 1.5m : 1m;
+
     public override async Task AfterSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
     {
-        if (Applier != null && participants.Contains(Applier)) await PowerCmd.Decrement(this);
+        if (participants.Contains(Owner)) await PowerCmd.Decrement(this);
     }
-    private static Creature? Marked(Player player, IEnumerable<Creature> targets) =>
-        targets.FirstOrDefault(e => e.Powers.OfType<PursuitPower>().Any(p => p.Applier == player.Creature));
+
+    // A mark belongs to the enemy. Multiple stacks extend duration, not target weight.
+    internal static IReadOnlyList<Creature> Candidates(IReadOnlyList<Creature> enemies)
+    {
+        var marked = enemies.Where(enemy => enemy.GetPower<PursuitPower>() != null).ToList();
+        return marked.Count > 0 ? marked : enemies;
+    }
 
     internal static Creature? FixedTarget(Player player)
     {
-        var targets = player.Creature.CombatState?.HittableEnemies;
-        if (targets == null || targets.Count == 0) return null;
-        return targets.Count == 1 ? targets[0] : Marked(player, targets);
+        if (player.Creature.CombatState is not { } combat) return null;
+        var targets = Candidates(combat.HittableEnemies);
+        return targets.Count == 1 ? targets[0] : null;
     }
 
     public static Creature? Select(Player player)
     {
-        var targets = player.Creature.CombatState!.HittableEnemies.ToList();
-        return Marked(player, targets) ?? player.RunState.Rng.CombatTargets.NextItem(targets);
+        if (player.Creature.CombatState is not { } combat) return null;
+        var targets = Candidates(combat.HittableEnemies);
+        if (targets.Count == 1 && targets[0].GetPower<PursuitPower>() != null) return targets[0];
+        return player.RunState.Rng.CombatTargets.NextItem(targets);
     }
 }
 

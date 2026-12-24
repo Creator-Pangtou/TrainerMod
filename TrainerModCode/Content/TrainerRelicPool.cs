@@ -15,6 +15,8 @@ namespace TrainerMod.Content;
 /// </summary>
 public class TrainerRelicPool : CustomRelicPoolModel
 {
+    public override Godot.Color LabOutlineColor => Trainer.ThemeBrown;
+
 #if TRAINER_INTEGRATED
     public override string EnergyColorName => BaseLib.Patches.UI.CustomEnergyIconPatches.GetEnergyColorName(Id);
     public override string BigEnergyIconPath => Trainer.EnergyDir + "big_energy.png";

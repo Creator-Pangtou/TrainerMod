@@ -15,11 +15,13 @@ namespace TrainerMod.Content.Cards;
 public sealed class BloodRite : TrainerCard
 {
     public BloodRite() : base(2, CardType.Skill, CardRarity.Rare, TargetType.AnyEnemy) { }
+    // Dropping on the slot targets its beast; this skill never enters the command slot.
+    public override bool CanTargetOwnBeast => true;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     protected override string FallbackPortraitPath =>
         ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/devour_life.tres");
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
-        [HoverTipFactory.FromPower<StrengthPower>(), HoverTipFactory.FromPower<DexterityPower>()];
+        [TrainerHoverTips.Anyone, HoverTipFactory.FromPower<StrengthPower>(), HoverTipFactory.FromPower<DexterityPower>()];
 
     internal bool CanSelect(Creature? target) =>
         target is { IsAlive: true } && Owner.Creature.CombatState is { } combat
