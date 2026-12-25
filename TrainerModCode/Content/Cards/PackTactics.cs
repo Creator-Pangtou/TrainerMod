@@ -45,7 +45,7 @@ public sealed class InspireTrainer() : TrainerCommandCard(1, CardType.Skill, Car
     protected override void OnUpgrade() { }
     internal bool Includes(Creature actor, Creature beast) => IsUpgraded || actor != beast;
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => await Boost(ctx, Owner.Creature);
-    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth) => Boost(ctx, beast);
+    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution) => Boost(ctx, beast);
     private async Task<bool> Boost(PlayerChoiceContext ctx, Creature actor)
     {
         if (!actor.IsAlive) return false;
@@ -102,7 +102,7 @@ public sealed class RoarTrainer() : TrainerCommandCard(3, CardType.Attack, CardR
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).TargetingAllOpponents(CombatState).Execute(ctx);
         await Rally(ctx, Owner.Creature);
     }
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution)
     {
         if (!beast.IsAlive || beast.CombatState == null) return false;
         await AttackAsBeast(ctx, beast, null);

@@ -49,7 +49,7 @@ public sealed class WoundedBeast() : TrainerCommandCard(1, CardType.Skill, CardR
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("HpLoss", 3), new PowerVar<StrengthPower>(2)];
     protected override void OnUpgrade() => DynamicVars["HpLoss"].UpgradeValueBy(-1);
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => await Boost(ctx, Owner.Creature);
-    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth) => Boost(ctx, beast);
+    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution) => Boost(ctx, beast);
     private async Task<bool> Boost(PlayerChoiceContext ctx, Creature target)
     {
         await LegionEffects.Lose(ctx, target, DynamicVars["HpLoss"].IntValue, this);
@@ -68,7 +68,7 @@ public sealed class SelfBind() : TrainerCard(1, CardType.Skill, CardRarity.Commo
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
-        await PowerCmd.Apply<TangledPower>(ctx, Owner.Creature, 2, Owner.Creature, this);
+        await PowerCmd.Apply<NextTurnTangledPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
     }
 }
 
@@ -76,17 +76,30 @@ public sealed class GatherStrengthTrainer() : TrainerCommandCard(1, CardType.Ski
 {
     public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => [new CommandBlockVar(2)];
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>(IsUpgraded);
+    protected override IEnumerable<IHoverTip> ExtraHoverTips
+    {
+        get
+        {
+            var preview = ModelDb.Card<AmbushTrainer>().ToMutable();
+            preview.AddKeyword(CardKeyword.Exhaust);
+            yield return HoverTipFactory.FromCard(preview, IsUpgraded);
+            foreach (var tip in preview.HoverTips) yield return tip;
+        }
+    }
     protected override void OnUpgrade() { }
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => Resolve(Owner.Creature, play);
-    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth) => Resolve(beast, null);
+    public override Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution) => Resolve(beast, null);
 
     private async Task<bool> Resolve(Creature actor, CardPlay? play)
     {
         if (!actor.IsAlive || actor.CombatState is not { } battle) return false;
-        await CreatureCmd.GainBlock(actor, DynamicVars.Block, play, fast: play == null);
+        if (play == null)
+            await CreatureCmd.GainBlock(actor, CommandBlockVar.Enchanted(this, DynamicVars.Block.BaseValue), ValueProp.Move, null, fast: true);
+        else
+            await CreatureCmd.GainBlock(actor, DynamicVars.Block, play);
         var claw = battle.CreateCard<AmbushTrainer>(Owner);
         if (IsUpgraded) CardCmd.Upgrade(claw);
+        claw.AddKeyword(CardKeyword.Exhaust);
         await CardPileCmd.AddGeneratedCardToCombat(claw, PileType.Hand, Owner);
         return true;
     }
@@ -94,8 +107,9 @@ public sealed class GatherStrengthTrainer() : TrainerCommandCard(1, CardType.Ski
 
 public sealed class SharpClaw() : TrainerCard(0, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)
 {
-    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>(IsUpgraded);
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>();
 
+    protected override void OnUpgrade() => DynamicVars["Hits"].UpgradeValueBy(1);
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(2, ValueProp.Move), new HitCountVar("Hits", 2)];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
@@ -103,7 +117,6 @@ public sealed class SharpClaw() : TrainerCard(0, CardType.Attack, CardRarity.Com
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(play.Target).WithHitCount(DynamicVars["Hits"].IntValue).Execute(ctx);
         if (CombatState == null) return;
         var card = CombatState.CreateCard<AmbushTrainer>(Owner);
-        if (IsUpgraded) CardCmd.Upgrade(card);
         await CardPileCmd.AddGeneratedCardToCombat(card, PileType.Hand, Owner);
     }
 }
@@ -121,7 +134,7 @@ public sealed class Pursuit() : TrainerCard(1, CardType.Skill, CardRarity.Uncomm
     }
 }
 
-public sealed class SurveyField() : TriggerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
+public sealed class SurveyField() : TriggerCard(1, CardType.Skill, CardRarity.Rare, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Command];
 
@@ -176,7 +189,7 @@ public sealed class Countermeasure() : TrainerCard(1, CardType.Skill, CardRarity
 public sealed class ForelimbTraining() : TrainerCard(1, CardType.Power, CardRarity.Uncommon, TargetType.Self)
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("ExtraHits", 1)];
-    protected override void OnUpgrade() => DynamicVars["ExtraHits"].UpgradeValueBy(1);
+    protected override void OnUpgrade() => AddKeyword(CardKeyword.Innate);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>();
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play) =>

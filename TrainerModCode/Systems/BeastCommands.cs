@@ -7,6 +7,8 @@ using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Entities.Enchantments;
+using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
@@ -134,6 +136,7 @@ public static class BeastCommands
             return;
         }
 
+        OnDelivered(card);
         const float flightSeconds = 0.85f;
         if (replaced && old?.LiveCard is { } outgoing)
         {
@@ -151,6 +154,48 @@ public static class BeastCommands
             CommandSlotBar.DelayRefresh(beast, flightSeconds);
         }
         await InstinctEngine.Delivered(choiceContext, owner, beast, spent, replaced);
+    }
+
+
+    // 只有成功交付后才用掉沉眠精华积累的减费，不清除整场战斗或整回合的修正。
+    internal static void OnDelivered(TrainerCommandCard live)
+    {
+        if (live.Enchantment is SlumberingEssence && live.EnergyCost.AfterCardPlayedCleanup())
+            live.InvokeEnergyCostChanged();
+    }
+
+    // 只用 CardPlay 描述本次执行的来源、目标和重放，不写入出牌历史或广播出牌事件。
+    internal static CardPlay Execution(TrainerCommandCard live, Creature? target, int index, int repeats) => new()
+    {
+        Card = live, Player = live.Owner, Target = target, ResultPile = CommandPile.CommandPileType,
+        Resources = default, IsAutoPlay = true, PlayIndex = index, PlayCount = repeats
+    };
+
+    internal static async Task FinishExecution(PlayerChoiceContext ctx, Creature beast, CardPlay execution)
+    {
+        var live = execution.Card;
+        if (live.Enchantment is { Status: EnchantmentStatus.Normal } enchantment)
+        {
+            switch (enchantment)
+            {
+                case Corrupted:
+                    await LegionEffects.Lose(ctx, beast, 2, live);
+                    break;
+                case Adroit:
+                    if (beast.IsAlive)
+                        await CreatureCmd.GainBlock(beast, enchantment.DynamicVars.Block, null, fast: true);
+                    break;
+                case Inky:
+                    // 在攻击结算处按实际命中的目标施加，避免多段攻击重复施加。
+                    break;
+                default:
+                    // 迅速、播种和动量等直接更新原牌的附魔实例。
+                    await enchantment.OnPlay(ctx, execution);
+                    break;
+            }
+            await enchantment.AfterCardPlayed(ctx, execution);
+        }
+        await live.AfterCardPlayed(ctx, execution);
     }
 
     internal static int ExecutionCount(CardModel card) => 1 + card.GetEnchantedReplayCount();
@@ -216,8 +261,12 @@ public static class BeastCommands
 
             try
             {
-                if (combatState.CloneCard(live) is not TrainerCommandCard command) return false;
-                if (!await command.ExecuteAsBeast(choiceContext, beast, 0)) return false;
+                var target = live.TargetType == TargetType.AnyEnemy ? PursuitPower.Select(owner) : null;
+                if (live.TargetType == TargetType.AnyEnemy && !live.CanStrike(target)) return false;
+                var execution = Execution(live, target, r, repeats);
+                if (!await live.ExecuteAsBeast(choiceContext, beast, execution)) return false;
+                await FinishExecution(choiceContext, beast, execution);
+                if (live.Enchantment != null || live is FrenziedClawTrainer) power.RefreshCard(slot);
                 // 重放也是一次执行，多段攻击则只结算一次。
                 if (owner.Creature.Powers.OfType<PrimalWildnessPower>().FirstOrDefault() is { } wildness)
                     await wildness.AfterCommandExecuted(choiceContext);

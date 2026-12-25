@@ -136,14 +136,17 @@ public sealed class MusterTrainer() : TrainerCard(1, CardType.Skill, CardRarity.
 public sealed class InspectTrainer() : TriggerCard(0, CardType.Skill, CardRarity.Rare, TargetType.Self)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger)];
-    protected override void OnUpgrade() => AddKeyword(CardKeyword.Retain);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Cards", 1)];
+    protected override void OnUpgrade() => DynamicVars["Cards"].UpgradeValueBy(1);
+
+    // The normal turn-start hook runs after the player's opening draw.
     public override Task AfterPlayerTurnStart(PlayerChoiceContext ctx, Player player) =>
-        player == Owner && player.PlayerCombatState?.TurnNumber <= 1 ? TriggerAsync(ctx) : Task.CompletedTask;
+        player == Owner ? TriggerAsync(ctx) : Task.CompletedTask;
 
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
     {
         if (Owner.PlayerCombatState?.Hand.Cards.Count is not > 0) return;
-        var prefs = new CardSelectorPrefs(CardSelectorPrefs.DiscardSelectionPrompt, 0, 2);
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.DiscardSelectionPrompt, 0, DynamicVars["Cards"].IntValue);
         var selected = (await CardSelectCmd.FromHandForDiscard(ctx, Owner, prefs, null, this)).ToList();
         if (selected.Count > 0) await CardCmd.DiscardAndDraw(ctx, selected, selected.Count);
     }
@@ -166,12 +169,12 @@ public sealed class SetTrapsTrainer() : TrainerCard(1, CardType.Power, CardRarit
         await PowerCmd.Apply<SetTrapsTrainerPower>(ctx, Owner.Creature, 1, Owner.Creature, this);
 }
 
-public sealed class VolleyTrainer() : TrainerCard(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
+public sealed class VolleyTrainer() : TrainerCard(0, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger)];
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
-        new CalculationBaseVar(5), new ExtraDamageVar(2),
+        new CalculationBaseVar(4), new ExtraDamageVar(2),
         new CalculatedDamageVar(ValueProp.Move).WithMultiplier((card, _) => InstinctEngine.TriggerCount(card.Owner))
     ];
     protected override void OnUpgrade() => DynamicVars.ExtraDamage.UpgradeValueBy(1);
@@ -186,8 +189,8 @@ public sealed class VolleyTrainer() : TrainerCard(1, CardType.Attack, CardRarity
 public sealed class LandMineTrainer() : TriggerCard(3, CardType.Attack, CardRarity.Common, TargetType.AllEnemies)
 {
     protected override IEnumerable<CardKeyword> OtherKeywords => [CardKeyword.Exhaust];
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(10)];
-    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4);
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new TriggerDamageVar(8)];
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(2);
 
     internal bool EnteredDiscard(CardModel card, PileType oldPileType) =>
         card == this && oldPileType != PileType.Discard && Pile?.Type == PileType.Discard;
@@ -200,6 +203,7 @@ public sealed class LandMineTrainer() : TriggerCard(3, CardType.Attack, CardRari
     {
         if (CombatState != null)
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).TargetingAllOpponents(CombatState).Execute(ctx);
+        await CardPileCmd.Draw(ctx, 1, Owner);
     }
 }
 
@@ -313,5 +317,51 @@ public sealed class CullTrainer() : TrainerCard(10, CardType.Attack, CardRarity.
     {
         if (CombatState != null)
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).TargetingAllOpponents(CombatState).Execute(ctx);
+    }
+}
+
+public sealed class TrapMasterTrainer() : TrainerCard(0, CardType.Power, CardRarity.Rare, TargetType.Self)
+{
+    protected override bool HasEnergyCostX => true;
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(1)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger), EnergyHoverTip];
+    protected override void OnUpgrade() => RemoveKeyword(CardKeyword.Ethereal);
+
+    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
+    {
+        int discount = ResolveEnergyXValue();
+        if (discount > 0)
+            await PowerCmd.Apply<TrapMasterTrainerPower>(ctx, Owner.Creature, discount, Owner.Creature, this);
+    }
+}
+
+public sealed class BloodSiphonTrainer() : TrainerCard(3, CardType.Attack, CardRarity.Rare, TargetType.AnyEnemy)
+{
+    public override bool GainsBlock => true;
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        new DamageVar(8, ValueProp.Move),
+        new CalculationBaseVar(0),
+        new CalculationExtraVar(1),
+        new CalculatedBlockVar(ValueProp.Move).WithMultiplier(static (card, target) =>
+            target == null ? 0 : MissingHp(target, card.DynamicVars.Damage.PreviewValue))
+    ];
+    protected override void OnUpgrade() => DynamicVars.Damage.UpgradeValueBy(4);
+
+    // Only the targeting preview projects incoming damage. Resolution reads the actual HP after the hit.
+    internal static int MissingHp(Creature target, decimal projectedDamage = 0)
+    {
+        int projectedLoss = Math.Max(0, (int)projectedDamage - target.Block);
+        return Math.Clamp(target.MaxHp - target.CurrentHp + projectedLoss, 0, target.MaxHp);
+    }
+
+    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
+    {
+        if (play.Target is not { } target) return;
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(target).Execute(ctx);
+        if (Owner.Creature.IsAlive)
+            await CreatureCmd.GainBlock(Owner.Creature, MissingHp(target), DynamicVars.CalculatedBlock.Props, play);
     }
 }

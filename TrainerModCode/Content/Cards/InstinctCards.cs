@@ -102,7 +102,7 @@ public sealed class RushTrainer() : TrainerCommandCard(1,CardType.Skill,CardRari
         await CardPileCmd.Draw(ctx,DynamicVars["Cards"].IntValue,Owner);
     }
     protected override Task OnPlay(PlayerChoiceContext ctx, CardPlay play) => Resolve(ctx);
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution)
     {
         await Resolve(ctx);
         return true;
@@ -128,13 +128,13 @@ public sealed class ExcitementTrainer() : TriggerCard(2,CardType.Skill,CardRarit
     }
 }
 
-public abstract class ChooseBeast(int cost, CardType type, CardRarity rarity) : TrainerCard(cost,type,rarity,TargetType.AnyAlly)
+public abstract class ChooseBeast(int cost, CardType type, CardRarity rarity, bool showInCardLibrary = true) : TrainerCard(cost,type,rarity,TargetType.AnyAlly,showInCardLibrary)
 {
     public sealed override bool CanTargetOwnBeast => true;
     public bool Valid(Creature? c) => BeastCommands.IsOwnedBeast(c,Owner);
 }
 
-public sealed class SurvivalTrainer() : ChooseBeast(2,CardType.Skill,CardRarity.Uncommon)
+public sealed class SurvivalTrainer() : ChooseBeast(0,CardType.Skill,CardRarity.Uncommon)
 {
     protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Bonus", 2)];
     protected override void OnUpgrade() => DynamicVars["Bonus"].UpgradeValueBy(1);
@@ -190,8 +190,11 @@ public sealed class StoneToss() : TrainerCard(1,CardType.Power,CardRarity.Uncomm
         await PowerCmd.Apply<StoneTossPower>(ctx,Owner.Creature,DynamicVars["Amount"].IntValue,Owner.Creature,this);
 }
 
-public sealed class FallBackTrainer() : ChooseBeast(1,CardType.Skill,CardRarity.Uncommon)
+// Keep the original model ID available for decks saved before retirement.
+public sealed class FallBackTrainer() : ChooseBeast(1,CardType.Skill,CardRarity.Token,false)
 {
+    public override bool CanBeGeneratedInCombat => false;
+    public override bool CanBeGeneratedByModifiers => false;
     public override bool GainsBlock => true;
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(5,ValueProp.Move)];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
@@ -274,7 +277,7 @@ public sealed class ReflexTrainer() : TrainerCard(1,CardType.Power,CardRarity.Ra
 
 public sealed class PrimalForm() : TrainerCard(3,CardType.Power,CardRarity.Rare,TargetType.Self)
 {
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Instinct", 3)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DynamicVar("Instinct", 4)];
     protected override void OnUpgrade() => DynamicVars["Instinct"].UpgradeValueBy(1);
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts,TrainerHoverTips.Command,TrainerHoverTips.Instinct];
     protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)

@@ -24,22 +24,23 @@ public abstract class SingleHitCommand(int cost, int damage, int upgrade)
         if (play.Target is { } target) await Strike(ctx, Owner.Creature, target, play);
     }
 
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution)
     {
-        if (!beast.IsAlive || PursuitPower.Select(Owner) is not { } target) return false;
+        if (!beast.IsAlive || execution.Target is not { } target) return false;
         await Strike(ctx, beast, target, null);
         return true;
     }
 
     private async Task Strike(PlayerChoiceContext ctx, Creature actor, Creature target, CardPlay? play)
     {
+        if (!CanStrike(target)) return;
         await BeforeHit(ctx, actor);
         if (!actor.IsAlive || !target.IsAlive) return;
         if (play != null)
             await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(target).Execute(ctx);
         else
             await AttackAsBeast(ctx, actor, target);
-        if (target.IsAlive) await AfterHit(ctx, actor, target);
+        if (CanStrike(target)) await AfterHit(ctx, actor, target);
     }
 
     protected virtual Task BeforeHit(PlayerChoiceContext ctx, Creature actor) => Task.CompletedTask;
@@ -71,10 +72,10 @@ public sealed class ToughHideTrainer() : TrainerCommandCard(1, CardType.Skill, C
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, play);
 
     internal decimal BeastBlock => DynamicVars.Block.BaseValue + DynamicVars["Bonus"].BaseValue;
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext ctx, Creature beast, CardPlay execution)
     {
         if (!beast.IsAlive) return false;
-        await CreatureCmd.GainBlock(beast, BeastBlock, ValueProp.Move, null, fast: true);
+        await CreatureCmd.GainBlock(beast, CommandBlockVar.Enchanted(this, BeastBlock), ValueProp.Move, null, fast: true);
         return true;
     }
 }

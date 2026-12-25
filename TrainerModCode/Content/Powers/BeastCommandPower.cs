@@ -125,6 +125,11 @@ public abstract class BeastCommandPower : TrainerPower
 
     public int Version => S.Version;
 
+    internal void RefreshCard(Slot slot)
+    {
+        if (ReferenceEquals(Peek(0), slot)) S.Version++;
+    }
+
     /// <summary>只读读取（UI 可用，不会改变状态）。</summary>
     public Slot? Peek(int index)
     {

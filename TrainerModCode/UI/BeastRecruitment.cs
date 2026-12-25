@@ -22,6 +22,19 @@ namespace TrainerMod.UI;
 [HarmonyPatch(typeof(NCardRewardSelectionScreen), "_Ready")]
 internal static class BeastRecruitment
 {
+    internal static string Description(BeastChoice choice, int bonusHp)
+    {
+        var text = new LocString("cards", Key(choice) + ".description").GetRawText();
+        return AdjustHealth(text, bonusHp);
+    }
+
+    internal static string AdjustHealth(string text, int bonusHp)
+    {
+        if (bonusHp == 0) return text;
+        // Only the first HP value is the beast's maximum, not recurring HP loss.
+        return new System.Text.RegularExpressions.Regex(@"[0-9]+(?=点生命值| HP)")
+            .Replace(text, m => (int.Parse(m.Value) + bonusHp).ToString(), 1);
+    }
     internal const string Stage = "TrainerRecruit";
     internal static (string Id, float Scale, bool Flying) Art(BeastChoice choice) => choice switch
     {
@@ -138,7 +151,7 @@ internal static class BeastTraitTip
             __instance.GetNodeOrNull<Node2D>(BeastRecruitment.Stage) is not { } stage) return true;
         var key = BeastRecruitment.Key(choice);
         var tips = new List<IHoverTip> {
-            new HoverTip(new LocString("cards", key + ".title"), new LocString("cards", key + ".description"), null)
+            new HoverTip(new LocString("cards", key + ".title"), BeastRecruitment.Description(choice, TrainerMod.Content.Relics.HoneydewTrainer.BonusFor(choice.Owner, choice)), null)
         };
         if (choice.DraftRank >= 0) tips.Add(TrainerMod.Content.TrainerHoverTips.Position(choice.DraftRank+1));
         NHoverTipSet.CreateAndShow(__instance, tips)?.SetAlignmentBelow(stage.ToGlobal(new Vector2(-165, choice.DraftRank >= 0 ? 206 : 174)));

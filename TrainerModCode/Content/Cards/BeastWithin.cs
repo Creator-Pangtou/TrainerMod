@@ -43,7 +43,7 @@ public sealed class BeastWithin : TrainerCommandCard
         await GrantTo(choiceContext, Owner.Creature);
     }
 
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, CardPlay execution)
     {
         if (!beast.IsAlive) return false;
         await GrantTo(choiceContext, beast);

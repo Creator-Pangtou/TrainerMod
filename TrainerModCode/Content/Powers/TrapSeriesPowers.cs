@@ -67,21 +67,24 @@ public sealed class SetTrapsTrainerPower : LegionPower
     internal static IEnumerable<TriggerCard> Candidates(IEnumerable<CardModel> cards) =>
         MegaCrit.Sts2.Core.Factories.CardFactory.FilterForCombat(cards).OfType<TriggerCard>();
 
-    internal CardModel CreateForHolder(ICombatState combat, TriggerCard model) =>
-        combat.CreateCard(model, Owner.Player!);
+    internal static CardModel CreateForHolder(ICombatState combat, TriggerCard model, Player player) =>
+        combat.CreateCard(model, player);
 
-    public override async Task BeforeSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants)
+    public override Task BeforeSideTurnEnd(PlayerChoiceContext ctx, CombatSide side, IEnumerable<Creature> participants) =>
+        side == CombatSide.Player && Owner.Player is { } player && participants.Contains(Owner)
+            ? AddTraps(player, Amount) : Task.CompletedTask;
+
+    internal static async Task AddTraps(Player player, int count)
     {
-        if (side != CombatSide.Player || Owner.Player is not { } player || !participants.Contains(Owner)
-            || Owner.CombatState is not { } combat) return;
+        if (player.Creature.CombatState is not { } combat) return;
         var pool = Candidates(ModelDb.CardPool<TrainerCardPool>().AllCards).Where(c => c.IsAllowedInRun(player.RunState)).ToList();
         if (pool.Count == 0) return;
         var added = new List<CardPileAddResult>();
-        for (int i = 0; i < Amount && Owner.IsAlive && !CombatManager.Instance.IsOverOrEnding; i++)
+        for (int i = 0; i < count && player.Creature.IsAlive && !CombatManager.Instance.IsOverOrEnding; i++)
         {
             var model = player.RunState.Rng.CombatCardGeneration.NextItem(pool);
             if (model == null) break;
-            var card = CreateForHolder(combat, model);
+            var card = CreateForHolder(combat, model, player);
             var result = await CardPileCmd.AddGeneratedCardToCombat(card, PileType.Discard, player);
             if (result.success && card.Pile?.Type == PileType.Discard) added.Add(result);
         }
@@ -89,5 +92,29 @@ public sealed class SetTrapsTrainerPower : LegionPower
         var style = added.Count <= 5 ? CardPreviewStyle.HorizontalLayout : CardPreviewStyle.MessyLayout;
         CardCmd.PreviewCardPileAdd(added, 1.2f, style);
         await Cmd.Wait(1f);
+    }
+}
+
+public sealed class TrapMasterTrainerPower : LegionPower
+{
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        [HoverTipFactory.FromKeyword(TrainerKeywords.Trigger), HoverTipFactory.ForEnergy(this)];
+
+    public override bool TryModifyEnergyCostInCombat(CardModel card, decimal originalCost, out decimal modifiedCost)
+    {
+        modifiedCost = originalCost;
+        if (originalCost <= 0 || card.Owner != Owner.Player || card is not TriggerCard ||
+            !card.Keywords.Contains(TrainerKeywords.Trigger) || card.EnergyCost.CostsX) return false;
+        modifiedCost = Math.Max(0, originalCost - Amount);
+        return modifiedCost != originalCost;
+    }
+
+    public override Task AfterPowerAmountChanged(PlayerChoiceContext ctx, PowerModel power, decimal amount,
+        Creature? applier, CardModel? cardSource)
+    {
+        if (power == this && Owner.Player?.PlayerCombatState is { } state)
+            foreach (var card in state.Hand.Cards.OfType<TriggerCard>().ToArray())
+                card.InvokeEnergyCostChanged();
+        return Task.CompletedTask;
     }
 }

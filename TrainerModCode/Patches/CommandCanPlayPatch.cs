@@ -125,8 +125,15 @@ internal static class CommandTargetCheckPatch
     private static bool Prefix(CardModel __instance, Creature? target, ref bool __result)
     {
         if (__instance is not TrainerCommandCard { CanTargetOwnBeast: true } card) return true;
-        if (TrainerCommandCard.UsesSlotDrop(card) && target == null && CommandTargeting.IsMousePlay(card))
-            target = UI.CommandSlotBar.CommandDrop(card.Owner);
+        if (TrainerCommandCard.UsesSlotDrop(card) && target == null)
+        {
+            target = CommandTargeting.DropTarget(card);
+            if (target != null && !BeastCommands.IsOwnedBeast(target, card.Owner))
+            {
+                __result = false;
+                return false;
+            }
+        }
         if (!BeastCommands.IsOwnedBeast(target, card.Owner)) return true;
 
         __result = card.IsValidTarget(target) && (card.CanPlay(out var reason, out _) ||

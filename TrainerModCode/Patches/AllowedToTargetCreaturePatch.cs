@@ -23,6 +23,14 @@ internal static class AllowedToTargetCreaturePatch
     private static bool Prefix(Creature creature, ref bool __result)
     {
         var card = CommandTargeting.DraggedCard;
+        // Mouse delivery uses the slot widget. Leave creature bodies to native enemy targeting.
+        if (card is TrainerCommandCard { TargetType: TargetType.AnyEnemy } && CommandTargeting.IsMousePlay(card))
+            return true;
+        if (card is MinefieldTrainer mines)
+        {
+            __result = mines.CanSelect(creature);
+            return false;
+        }
         if (card is ChooseBeast select)
         {
             __result = select.Valid(creature);

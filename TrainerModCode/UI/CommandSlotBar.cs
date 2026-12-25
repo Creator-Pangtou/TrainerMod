@@ -689,14 +689,18 @@ internal static class CommandSlotBar
 
     // All-allies cards bypass NTargetManager. Only a deliberate drop on a command slot
     // should replace their normal, target-free play with delivery.
-    internal static Creature? CommandDrop(Player owner)
+    internal static Creature? CommandDrop(Player owner, Vector2? viewportPosition = null)
     {
         foreach (var (beast, slot) in Widgets)
             if (GodotObject.IsInstanceValid(slot) && slot.IsVisibleInTree() &&
-                slot.GetGlobalRect().HasPoint(slot.GetGlobalMousePosition()) &&
+                ContainsDrop(slot.Size, slot.GetGlobalTransformWithCanvas(),
+                    viewportPosition ?? slot.GetViewport().GetMousePosition()) &&
                 BeastCommands.IsOwnedBeast(beast, owner)) return beast;
         return null;
     }
+
+    internal static bool ContainsDrop(Vector2 size, Transform2D transform, Vector2 point) =>
+        new Rect2(Vector2.Zero, size).HasPoint(transform.AffineInverse() * point);
 
     // 使用战斗中央的原生卡牌容器。展示副本不进牌堆，不触发打出或生成事件。
     internal static void ShowExecuting(TrainerCommandCard live, Creature beast)

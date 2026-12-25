@@ -81,8 +81,11 @@ public sealed class FlankTrainer() : TriggerCard(2, CardType.Skill, CardRarity.U
     }
 }
 
-public sealed class ShedTailTrainer() : TrainerCard(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
+// Keep the original model ID available for decks saved before retirement.
+public sealed class ShedTailTrainer() : TrainerCard(1, CardType.Skill, CardRarity.Token, TargetType.Self, false)
 {
+    public override bool CanBeGeneratedInCombat => false;
+    public override bool CanBeGeneratedByModifiers => false;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts, HoverTipFactory.FromPower<BufferPower>()];
     protected override bool IsPlayable => FormationTargets.Living(Owner).Any();
@@ -129,5 +132,52 @@ public sealed class TimedDynamiteTrainer() : TriggerCard(99, CardType.Attack, Ca
         if (card.Owner != Owner || amount <= 0 || Pile?.Type == PileType.Exhaust) return;
         int times = Spend(amount);
         for (int i = 0; i < times; i++) await TriggerAsync(new BlockingPlayerChoiceContext());
+    }
+}
+
+public sealed class PlantMineTrainer() : TrainerCard(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
+{
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(9, ValueProp.Move)];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+        [.. HoverTipFactory.FromCardWithCardHoverTips<LandMineTrainer>(IsUpgraded), HoverTipFactory.FromKeyword(CardKeyword.Retain)];
+
+    internal void PrepareMine(LandMineTrainer mine)
+    {
+        if (IsUpgraded) CardCmd.Upgrade(mine);
+        mine.GiveSingleTurnRetain();
+    }
+
+    // Upgrading changes the generated mine, not the attack.
+    protected override void OnUpgrade() { }
+
+    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
+    {
+        if (play.Target is not { } target) return;
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(target).Execute(ctx);
+        if (CombatState is not { } battle || Owner.Creature.IsDead) return;
+        var mine = battle.CreateCard<LandMineTrainer>(Owner);
+        PrepareMine(mine);
+        await CardPileCmd.AddGeneratedCardToCombat(mine, PileType.Hand, Owner);
+    }
+}
+
+public sealed class CookThroughTrainer() : TrainerCard(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
+{
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new DamageVar(11, ValueProp.Move), new HealVar(3)];
+
+    protected override void OnUpgrade()
+    {
+        DynamicVars.Damage.UpgradeValueBy(3);
+        DynamicVars.Heal.UpgradeValueBy(1);
+    }
+
+    protected override async Task OnPlay(PlayerChoiceContext ctx, CardPlay play)
+    {
+        if (play.Target is not { } target) return;
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue).FromCard(this, play).Targeting(target).Execute(ctx);
+        if (FormationTargets.Living(Owner).FirstOrDefault() is { } beast)
+            await CreatureCmd.Heal(beast, DynamicVars.Heal.BaseValue);
     }
 }

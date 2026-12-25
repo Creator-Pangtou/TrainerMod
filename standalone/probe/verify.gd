@@ -17,7 +17,7 @@ func _init():
     var transition = load("res://TrainerMod/transitions/trainer.tres") as ShaderMaterial
     if not transition or not transition.shader or transition.get_shader_parameter("threshold") != 0.0:
         quit(15); return
-    for relic in ["bone_whistle", "bone_horn", "giant_collar"]:
+    for relic in ["bone_whistle", "bone_horn", "giant_collar", "silver_bell_trainer", "tinder_trainer", "honeydew_trainer", "eye_patch_trainer", "spear_trainer", "bait_trainer"]:
         for part in [relic, relic + "_outline", "big/" + relic]:
             var icon = load("res://TrainerMod/images/relics/" + part + ".png")
             var side = 256 if part.begins_with("big/") else 128

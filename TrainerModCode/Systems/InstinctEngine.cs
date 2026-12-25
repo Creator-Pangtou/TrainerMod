@@ -21,6 +21,7 @@ using TrainerMod.Systems;
 using System.Runtime.CompilerServices;
 using TrainerMod.Content.Cards;
 using TrainerMod.Content.Piles;
+using TrainerMod.Content.Relics;
 using TrainerMod.UI;
 
 namespace TrainerMod.Systems;
@@ -63,6 +64,7 @@ internal static class InstinctEngine
     {
         public int LastDelivery = -1;
         public int Triggers;
+        public int Claws;
         public int ActionTurn = -1;
         public int Actions;
         public readonly ActionQueue<Creature> Queue = new();
@@ -122,6 +124,8 @@ internal static class InstinctEngine
         if (!power.TrySpend()) return false;
         CommandSlotBar.UpdateMeter(beast);
         if (!await BeastCommands.ExecuteSlot(ctx, owner, beast)) return false;
+        foreach (var patch in owner.Relics.OfType<EyePatchTrainer>().Where(r => !r.IsMelted).ToArray())
+            await patch.AfterAction();
         if (CombatManager.Instance.IsOverOrEnding || owner.PlayerCombatState == null) return true;
         RecordAction(owner);
         if (beast.IsAlive && beast.Monster is StitchedModel stitched) await stitched.ChangeCommand(owner);
@@ -171,6 +175,18 @@ internal static class InstinctEngine
             card.InvokeEnergyCostChanged();
     }
 
+    internal static int ClawsUsed(Player player) => player.PlayerCombatState == null ? 0 : State(player).Claws;
+
+    internal static void RecordClaw(Player player)
+    {
+        if (player.PlayerCombatState is not { } combat) return;
+        State(player).Claws++;
+        foreach (var claw in combat.AllCards.OfType<FrenziedClawTrainer>()) claw.SyncDamage();
+        foreach (var beast in BeastCommands.GetBeasts(player))
+            if (BeastCommands.GetCommandPower(beast)?.Peek(0)?.LiveCard is FrenziedClawTrainer live)
+                live.SyncDamage();
+    }
+
     internal static int TriggerCount(Player player) => player.PlayerCombatState == null ? 0 : State(player).Triggers;
 
     internal static void RecordTrigger(Player player)
@@ -180,14 +196,18 @@ internal static class InstinctEngine
             card.InvokeEnergyCostChanged();
     }
 
-    internal static Task Triggered(PlayerChoiceContext ctx, Player player)
+    internal static async Task Triggered(PlayerChoiceContext ctx, Player player)
     {
-        if (player.PlayerCombatState == null) return Task.CompletedTask;
+        if (player.PlayerCombatState == null) return;
         RecordTrigger(player);
+        foreach (var spear in player.Relics.OfType<SpearTrainer>().Where(r => !r.IsMelted).ToArray())
+            await spear.AfterTrigger(ctx);
+        foreach (var income in player.Creature.Powers.OfType<PassiveIncomeTrainerPower>().ToArray())
+            await income.CountTriggerAsync();
         int reflex = Amount<ReflexTrainerPower>(player);
         var beasts = BeastCommands.GetBeasts(player);
         var chosen = reflex > 0 && beasts.Count > 0 ? player.RunState.Rng.CombatTargets.NextItem(beasts) : null;
-        return Grant(ctx, player, c => TriggerGain(BeastCommands.GetCommandPower(c), c == chosen ? reflex : 0));
+        await Grant(ctx, player, c => TriggerGain(BeastCommands.GetCommandPower(c), c == chosen ? reflex : 0));
     }
 
     internal static async Task InitialCommand(PlayerChoiceContext ctx, Player owner, PrimalFormPower power)

@@ -127,8 +127,14 @@ public partial class BoneWhistle : CustomRelicModel
             if (await choice.Summon(ctx, Owner) is not { } pet ||
                 BeastCommands.GetCommandPower(pet) is not { } power) continue;
             power.AssignRank(i+1, Enhanced);
-            if (power.StartingMaxHp > 0)
-                await CreatureCmd.GainMaxHp(pet, power.StartingMaxHp);
+            int hp = power.StartingMaxHp + HoneydewTrainer.BonusFor(Owner, choice);
+            if (hp > 0)
+                await CreatureCmd.GainMaxHp(pet, hp);
+            if (power.Rank == 2 && Owner.Relics.OfType<SilverBellTrainer>().Any())
+            {
+                await PowerCmd.Apply<StrengthPower>(ctx, pet, 1, Owner.Creature, null);
+                await PowerCmd.Apply<DexterityPower>(ctx, pet, 1, Owner.Creature, null);
+            }
             if (power.StartingStrength > 0)
                 await PowerCmd.Apply<StrengthPower>(ctx, pet, power.StartingStrength, Owner.Creature, null);
         }

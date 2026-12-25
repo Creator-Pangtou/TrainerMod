@@ -18,6 +18,11 @@ internal static class IsValidTargetPatch
 {
     private static bool Prefix(CardModel __instance, Creature? target, ref bool __result)
     {
+        if (__instance is MinefieldTrainer mines)
+        {
+            __result = mines.CanSelect(target);
+            return false;
+        }
         if (__instance is ChooseBeast select)
         {
             __result = select.Valid(target);

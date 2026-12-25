@@ -11,7 +11,7 @@ using TrainerMod.Content.Relics;
 
 namespace TrainerMod.Patches;
 
-// 升级遗物仍归原角色池。只恢复图鉴已发现条目的原版默认描边。
+// 只有升级版初始遗物使用默认黑边，其他遗物保留原版按角色池设置的主题色。
 [HarmonyPatch(typeof(NRelicCollectionEntry), nameof(NRelicCollectionEntry._Ready))]
 internal static class UpgradedStarterOutlinePatch
 {

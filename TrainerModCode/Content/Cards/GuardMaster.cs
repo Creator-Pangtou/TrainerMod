@@ -31,10 +31,10 @@ public sealed class GuardMaster : TrainerCommandCard
     }
 
     /// <summary>野兽执行时：按野兽敏捷结算，最终格挡转给主人。</summary>
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, CardPlay execution)
     {
         if (!beast.IsAlive) return false;
-        await CreatureCmd.GainBlock(beast, DynamicVars.Block, null, fast: true);
+        await CreatureCmd.GainBlock(beast, CommandBlockVar.Enchanted(this, DynamicVars.Block.BaseValue), ValueProp.Move, null, fast: true);
         return true;
     }
 

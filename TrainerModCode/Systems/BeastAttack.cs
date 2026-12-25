@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using MegaCrit.Sts2.Core.Entities.Enchantments;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
@@ -8,6 +10,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models.Enchantments;
 using TrainerMod.Content.Cards;
 using TrainerMod.Content.Piles;
 
@@ -28,6 +31,9 @@ internal static class BeastAttack
         return attack;
     }
 
+    internal static Creature[] LivingReceivers(IEnumerable<IEnumerable<DamageResult>> hits) =>
+        hits.SelectMany(group => group).Select(r => r.Receiver).Where(c => c.IsAlive).Distinct().ToArray();
+
     internal static async Task Execute(PlayerChoiceContext ctx, TrainerCommandCard card,
         Creature beast, Creature? target, int hits)
     {
@@ -37,9 +43,12 @@ internal static class BeastAttack
         else attack.TargetingAllOpponents(combat);
         await attack.Execute(ctx);
 
-        // 蜷身在最后一击之后按来源卡结算。仅通知命中目标的蜷身，不能广播玩家出牌事件。
-        var curls = attack.Results.SelectMany(group => group).Select(r => r.Receiver)
-            .Where(c => c.IsAlive).Distinct().SelectMany(c => c.Powers.OfType<CurlUpPower>()).ToList();
+        // 墨影和蜷身都按本次攻击实际命中的存活目标结算，多段只处理一次。
+        var receivers = LivingReceivers(attack.Results);
+        if (card.Enchantment is Inky { Status: EnchantmentStatus.Normal } ink && receivers.Length > 0)
+            await PowerCmd.Apply<WeakPower>(ctx, receivers, ink.DynamicVars.Weak.BaseValue, beast, card);
+        var curls = receivers
+            .SelectMany(c => c.Powers.OfType<CurlUpPower>()).ToList();
         if (curls.Count == 0) return;
         var play = new CardPlay
         {

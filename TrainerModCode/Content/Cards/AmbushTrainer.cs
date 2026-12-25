@@ -13,7 +13,7 @@ using TrainerMod.Systems;
 
 namespace TrainerMod.Content.Cards;
 
-public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, CardRarity.Basic, TargetType.AnyEnemy)
+public sealed class AmbushTrainer() : ClawCommand(CardRarity.Basic, 3, 2)
 {
     private int? sharpenRound;
     internal void MakeFreeFromSharpen()
@@ -35,23 +35,39 @@ public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, Car
         return Task.CompletedTask;
     }
 
+}
+
+public sealed class FrenziedClawTrainer() : ClawCommand(CardRarity.Rare, 1, 3)
+{
+    protected override IEnumerable<MegaCrit.Sts2.Core.HoverTips.IHoverTip> ExtraHoverTips =>
+        MegaCrit.Sts2.Core.HoverTips.HoverTipFactory.FromCardWithCardHoverTips<AmbushTrainer>();
+
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+        [..base.CanonicalVars, new DynamicVar("Bonus", 1)];
+
+    internal void SyncDamage() => DynamicVars.Damage.BaseValue =
+        NativeDamage + InstinctEngine.ClawsUsed(Owner) * DynamicVars["Bonus"].BaseValue;
+
+    public override Task AfterCardEnteredCombat(MegaCrit.Sts2.Core.Models.CardModel card)
+    {
+        if (card == this) SyncDamage();
+        return Task.CompletedTask;
+    }
+}
+
+public abstract class ClawCommand(CardRarity rarity, int damage, int hits)
+    : TrainerCommandCard(1, CardType.Attack, rarity, TargetType.AnyEnemy)
+{
+    protected int NativeDamage => damage;
+    internal int NativeHits => hits + (IsUpgraded ? 1 : 0);
     protected override string FallbackPortraitPath => ImageHelper.GetImagePath("atlases/card_atlas.sprites/necrobinder/unleash.tres");
     protected override IEnumerable<DynamicVar> CanonicalVars =>
-        [new CommandDamageVar(3), new HitCountVar("Hits", 2)];
+        [new CommandDamageVar(damage), new HitCountVar("Hits", hits)];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
-        Creature? target = cardPlay.Target;
-
-        //拖到自己野兽身上 = 交付指令，不结算伤害。
-        if (BeastCommands.IsOwnedBeast(target, Owner))
-        {
-            await BeastCommands.Deliver(choiceContext, Owner, target!, this);
-            return;
-        }
-
-        ArgumentNullException.ThrowIfNull(target);
-
+        if (cardPlay.Target is not { } target || !CanStrike(target)) return;
+        if (this is FrenziedClawTrainer frenzy) frenzy.SyncDamage();
         await DamageCmd.Attack(DynamicVars.Damage.BaseValue)
 #if TRAINER_INTEGRATED
             .FromCard(this, cardPlay)
@@ -62,18 +78,21 @@ public sealed class AmbushTrainer() : TrainerCommandCard(1, CardType.Attack, Car
             .WithHitCount(DynamicVars["Hits"].IntValue)
             .WithHitFx("vfx/vfx_attack_slash")
             .Execute(choiceContext);
+        InstinctEngine.RecordClaw(Owner);
 
     }
 
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, CardPlay execution)
     {
         var combatState = beast.CombatState;
         if (combatState == null || !beast.IsAlive) return false;
 
-        var target = TrainerMod.Content.Powers.PursuitPower.Select(Owner);
-        if (target == null) return false;
+        var target = execution.Target;
+        if (!CanStrike(target)) return false;
 
+        if (this is FrenziedClawTrainer frenzy) frenzy.SyncDamage();
         await AttackAsBeast(choiceContext, beast, target, DynamicVars["Hits"].IntValue);
+        InstinctEngine.RecordClaw(Owner);
         return true;
     }
 

@@ -29,6 +29,21 @@ public abstract class LegionPower : TrainerPower
     public override PowerStackType StackType => PowerStackType.Counter;
 }
 
+public sealed class NextTurnTangledPower : LegionPower
+{
+    public override PowerType Type => PowerType.Debuff;
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<TangledPower>()];
+
+    public override async Task AfterEnergyReset(Player player)
+    {
+        var owner = Owner;
+        if (player != owner.Player) return;
+        int stacks = Amount;
+        await PowerCmd.Remove(this);
+        await PowerCmd.Apply<TangledPower>(new BlockingPlayerChoiceContext(), owner, stacks, owner, null);
+    }
+}
+
 public sealed class PursuitPower : LegionPower
 {
     protected override IEnumerable<IHoverTip> ExtraHoverTips => [TrainerHoverTips.Beasts];
@@ -72,8 +87,8 @@ public sealed class ForelimbPower : LegionPower
 
     private void Update(CardModel card)
     {
-        if (card is AmbushTrainer && card.Owner == Owner.Player)
-            card.DynamicVars["Hits"].BaseValue = (card.IsUpgraded ? 3 : 2) + Amount;
+        if (card is ClawCommand claw && card.Owner == Owner.Player)
+            card.DynamicVars["Hits"].BaseValue = claw.NativeHits + Amount;
     }
     public override Task AfterPowerAmountChanged(PlayerChoiceContext ctx, PowerModel power, decimal amount,
         Creature? applier, CardModel? cardSource)

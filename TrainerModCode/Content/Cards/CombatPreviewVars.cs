@@ -22,6 +22,14 @@ internal sealed class TriggerBlockVar(decimal amount) : BlockVar(amount, ValuePr
 
 internal sealed class CommandBlockVar(decimal amount) : BlockVar(amount, ValueProp.Move)
 {
+    // 原版敏捷在有来源卡时读取持牌者。先按原版顺序算附魔，再让格挡钩子读取野兽。
+    internal static decimal Enchanted(CardModel card, decimal value)
+    {
+        if (card.Enchantment is not { } enchantment) return value;
+        value += enchantment.EnchantBlockAdditive(value);
+        return value * enchantment.EnchantBlockMultiplicative(value);
+    }
+
     public override void UpdateCardPreview(CardModel card, CardPreviewMode mode, Creature? target, bool runGlobalHooks)
     {
         if (card is not TrainerCommandCard { PreviewActor: { IsAlive: true, CombatState: { } combat } beast })
@@ -29,8 +37,8 @@ internal sealed class CommandBlockVar(decimal amount) : BlockVar(amount, ValuePr
             base.UpdateCardPreview(card, mode, target, runGlobalHooks);
             return;
         }
-        // ExecuteAsBeast passes no player CardPlay to GainBlock.
-        PreviewValue = Hook.ModifyBlock(combat, beast, BaseValue, Props, null, null, out _);
+
+        PreviewValue = Hook.ModifyBlock(combat, beast, Enchanted(card, BaseValue), Props, null, null, out _);
     }
 }
 
@@ -43,7 +51,7 @@ internal sealed class BeastBlockBonusVar(decimal amount) : DynamicVar("Bonus", a
         PreviewValue = BaseValue;
         if (card is not ToughHideTrainer { PreviewActor: { IsAlive: true, CombatState: { } combat } beast } hide)
             return;
-        decimal Preview(decimal value) => Hook.ModifyBlock(combat, beast, value, ValueProp.Move, null, null, out _);
+        decimal Preview(decimal value) => Hook.ModifyBlock(combat, beast, CommandBlockVar.Enchanted(hide, value), ValueProp.Move, null, null, out _);
         PreviewValue = Preview(hide.BeastBlock) - Preview(hide.DynamicVars.Block.BaseValue);
     }
 }

@@ -147,7 +147,7 @@ internal static class BeastTeamView
             for (int i=0;i<entries.Length;i++)
             {
                 var (choice,rank)=entries[i];
-                AddMember(board,choice,rank,whistle.Enhanced,(width-364*entries.Length)*.5f+i*364+8,font);
+                AddMember(board,choice,rank,whistle.Enhanced,HoneydewTrainer.BonusFor(whistle.Owner,choice),(width-364*entries.Length)*.5f+i*364+8,font);
             }
         }
         catch (Exception e)
@@ -157,7 +157,7 @@ internal static class BeastTeamView
         }
     }
 
-    private static void AddMember(Control board, BeastChoice choice, int rank, bool enhanced, float x, Font? font)
+    private static void AddMember(Control board, BeastChoice choice, int rank, bool enhanced, int bonusHp, float x, Font? font)
     {
         var panel = new Panel {
             Position=new Vector2(x,82), Size=new Vector2(348,540), ClipContents=true,
@@ -176,7 +176,7 @@ internal static class BeastTeamView
         var description=new RichTextLabel {
             Position=new Vector2(19,346), Size=new Vector2(310,180), BbcodeEnabled=true,
             AutowrapMode=TextServer.AutowrapMode.WordSmart, ScrollActive=true,
-            Text=new LocString("cards",key+".description").GetRawText()
+            Text=BeastRecruitment.Description(choice, bonusHp)
                 .Replace("[gold]","[color=#ffda7b]").Replace("[/gold]","[/color]")
         };
         if (font!=null) description.AddThemeFontOverride("normal_font",font);

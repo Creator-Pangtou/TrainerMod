@@ -16,10 +16,13 @@ namespace TrainerMod.Patches;
 [HarmonyPatch(typeof(CardModel), nameof(CardModel.TryManualPlay))]
 internal static class CommandSlotDropPatch
 {
-    private static void Prefix(CardModel __instance, ref Creature? target)
+    private static bool Prefix(CardModel __instance, ref Creature? target, ref bool __result)
     {
-        if (TrainerCommandCard.UsesSlotDrop(__instance) && target == null && CommandTargeting.IsMousePlay(__instance))
-            target = UI.CommandSlotBar.CommandDrop(__instance.Owner);
+        if (!TrainerCommandCard.UsesSlotDrop(__instance) || target != null) return true;
+        target = CommandTargeting.DropTarget(__instance);
+        if (target == null || BeastCommands.IsOwnedBeast(target, __instance.Owner)) return true;
+        __result = false;
+        return false;
     }
 }
 

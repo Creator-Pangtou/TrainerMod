@@ -18,6 +18,12 @@ internal static class CommandDragArrow
     private static NTargetingArrow? arrow;
     private static bool highlighted;
 
+    private static void Prefix(NMouseCardPlay __instance, TargetMode __0)
+    {
+        if (__instance.Holder?.CardModel is { } card && TrainerCommandCard.UsesSlotDrop(card))
+            CommandTargeting.Begin(__instance, __0);
+    }
+
     private static void Postfix(NMouseCardPlay __instance, ref Task __result)
     {
         if (__result.IsCompleted || active != null) return;
@@ -63,6 +69,16 @@ internal static class CommandDragArrow
         highlighted = overSlot;
         if (overSlot) arrow.SetHighlightingOn(false);
         else arrow.SetHighlightingOff();
+    }
+}
+
+[HarmonyPatch(typeof(NMouseCardPlay), "_Input")]
+internal static class CommandDropInput
+{
+    private static void Prefix(NMouseCardPlay __instance, InputEvent __0)
+    {
+        if (__0 is InputEventMouseButton { ButtonIndex: MouseButton.Left } button)
+            CommandTargeting.Record(__instance, button);
     }
 }
 

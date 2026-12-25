@@ -14,7 +14,7 @@ namespace TrainerMod.Content.Cards;
 
 public sealed class BloodRite : TrainerCard
 {
-    public BloodRite() : base(2, CardType.Skill, CardRarity.Rare, TargetType.AnyEnemy) { }
+    public BloodRite() : base(1, CardType.Skill, CardRarity.Rare, TargetType.AnyEnemy) { }
     // Dropping on the slot targets its beast; this skill never enters the command slot.
     public override bool CanTargetOwnBeast => true;
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Exhaust];
@@ -27,10 +27,12 @@ public sealed class BloodRite : TrainerCard
         target is { IsAlive: true } && Owner.Creature.CombatState is { } combat
         && (combat.Allies.Contains(target) || combat.Enemies.Contains(target));
 
+    internal static int HealthLoss(int currentHp) => currentHp / 4;
+
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (cardPlay.Target is not { } target || !CanSelect(target)) return;
-        int loss = target.CurrentHp / 2;
+        int loss = HealthLoss(target.CurrentHp);
         if (loss > 0)
         {
             const ValueProp props = ValueProp.Unblockable | ValueProp.Unpowered | ValueProp.Move;

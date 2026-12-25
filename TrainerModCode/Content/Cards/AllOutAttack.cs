@@ -47,7 +47,7 @@ public sealed class AllOutAttack : TrainerCommandCard
         await StrikeAll(choiceContext, Owner.Creature);
     }
 
-    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, int depth)
+    public override async Task<bool> ExecuteAsBeast(PlayerChoiceContext choiceContext, Creature beast, CardPlay execution)
     {
         if (!beast.IsAlive) return false;
         await StrikeAll(choiceContext, beast);
