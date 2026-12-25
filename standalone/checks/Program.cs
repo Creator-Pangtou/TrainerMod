@@ -378,15 +378,21 @@ foreach(var t in powers){
     var icon=(BaseLib.Abstracts.ICustomPower)ModelDb.GetById<PowerModel>(ModelDb.GetId(t));
     if (t == typeof(ForestDealTrainerPower)) {
         ModelDb.Inject(typeof(Royalties));
-        Check(icon.CustomPackedIconPath == ModelDb.Power<Royalties>().PackedIconPath &&
-            icon.CustomBigIconPath!.EndsWith("/royalties_power.png"), "Forest Bargain uses Royalties art");
         string id = TrainerStrings.Prefix + ModelDb.GetId(t).Entry;
         Check(TrainerStrings.PowersZhs[id+".title"]=="森林交易" &&
             TrainerStrings.PowersEng[id+".title"]=="Forest Bargain" &&
             TrainerStrings.PowersZhs[id+".smartDescription"].Contains("{Amount}"),"independent Forest Bargain tooltip");
+    }
+    if (t == typeof(ExtraCommandSlotPower))
+    {
+        Check(icon.CustomPackedIconPath!.EndsWith("missing_power.tres") && icon.CustomBigIconPath!.EndsWith("missing_power.png"), t.Name);
         continue;
     }
-    Check(icon.CustomPackedIconPath!.EndsWith("missing_power.tres") && icon.CustomBigIconPath!.EndsWith("missing_power.png") && icon.CustomBigBetaIconPath==icon.CustomBigIconPath, t.Name);
+    var powerIconName = ModelDb.GetId(t).Entry.Split('-')[^1].ToLowerInvariant();
+    const string iconDir = "res://TrainerMod/images/powers/";
+    Check(icon.CustomPackedIconPath == iconDir + powerIconName + ".png"
+        && icon.CustomBigIconPath == iconDir + "big/" + powerIconName + ".png"
+        && icon.CustomBigBetaIconPath == icon.CustomBigIconPath, t.Name);
 }
 Console.WriteLine($"PASS: all {powers.Length} Power icons");
 foreach(var name in "Bash Break Neutralize Suppress Unleash Protector FallingStar MeteorShower Dualcast Quadcast FoolishShot DivineShot".Split(' '))

@@ -25,11 +25,18 @@ public sealed class ForestDealTrainerPower : CustomPowerModel
     public override PowerType Type => PowerType.Buff;
     public override PowerStackType StackType => PowerStackType.Counter;
 
+#if TRAINER_115
+    public override string CustomPackedIconPath => TrainerPowerIcons.PathFor(this, false);
+    public override string CustomBigIconPath => TrainerPowerIcons.PathFor(this, true);
+    public override string CustomBigBetaIconPath => CustomBigIconPath;
+#else
     // Share the vanilla art only. The model ID, text and gold counter belong to Forest Bargain.
     private static string IconName => ModelDb.GetId(typeof(RoyaltiesPower)).Entry.ToLowerInvariant();
     public override string CustomPackedIconPath => ImageHelper.GetImagePath($"atlases/power_atlas.sprites/{IconName}.tres");
     public override string CustomBigIconPath => ImageHelper.GetImagePath($"powers/{IconName}.png");
     public override string CustomBigBetaIconPath => ImageHelper.GetImagePath($"powers/beta/{IconName}.png");
+
+#endif
 
     public override Task AfterCombatEnd(CombatRoom room)
     {

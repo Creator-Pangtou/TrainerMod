@@ -5,13 +5,22 @@ namespace TrainerMod.Content.Powers;
 
 internal static class TrainerPowerIcons
 {
-    public static string Small => ImageHelper.GetImagePath("atlases/power_atlas.sprites/missing_power.tres");
-    public static string Large => ImageHelper.GetImagePath("powers/missing_power.png");
+    public static string PathFor(MegaCrit.Sts2.Core.Models.PowerModel power, bool big)
+    {
+#if TRAINER_115
+        if (power is not ExtraCommandSlotPower)
+        {
+            var name = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(power.GetType().Name);
+            return Trainer.ResourceRoot + "/images/powers/" + (big ? "big/" : "") + name + ".png";
+        }
+#endif
+        return ImageHelper.GetImagePath(big ? "powers/missing_power.png" : "atlases/power_atlas.sprites/missing_power.tres");
+    }
 }
 
 public abstract class TrainerPower : CustomPowerModel
 {
-    public sealed override string CustomPackedIconPath => TrainerPowerIcons.Small;
-    public sealed override string CustomBigIconPath => TrainerPowerIcons.Large;
-    public sealed override string CustomBigBetaIconPath => TrainerPowerIcons.Large;
+    public sealed override string CustomPackedIconPath => TrainerPowerIcons.PathFor(this, false);
+    public sealed override string CustomBigIconPath => TrainerPowerIcons.PathFor(this, true);
+    public sealed override string CustomBigBetaIconPath => CustomBigIconPath;
 }

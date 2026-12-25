@@ -154,9 +154,9 @@ public sealed class PrimalWildnessPower : LegionPower
 
 public sealed class IceTrapStrengthPower : TemporaryStrengthPower, ICustomPower
 {
-    public string CustomPackedIconPath => TrainerPowerIcons.Small;
-    public string CustomBigIconPath => TrainerPowerIcons.Large;
-    public string CustomBigBetaIconPath => TrainerPowerIcons.Large;
+    public string CustomPackedIconPath => TrainerPowerIcons.PathFor(this, false);
+    public string CustomBigIconPath => TrainerPowerIcons.PathFor(this, true);
+    public string CustomBigBetaIconPath => CustomBigIconPath;
     public override AbstractModel OriginModel => ModelDb.Card<IceTrap>();
     protected override bool IsPositive => false;
 }

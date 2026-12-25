@@ -25,9 +25,9 @@ namespace TrainerMod.Content.Powers;
 /// </summary>
 public sealed class AllOutAttackStrengthPower : CustomTemporaryPowerModel
 {
-    public override string CustomPackedIconPath => TrainerPowerIcons.Small;
-    public override string CustomBigIconPath => TrainerPowerIcons.Large;
-    public override string CustomBigBetaIconPath => TrainerPowerIcons.Large;
+    public override string CustomPackedIconPath => TrainerPowerIcons.PathFor(this, false);
+    public override string CustomBigIconPath => TrainerPowerIcons.PathFor(this, true);
+    public override string CustomBigBetaIconPath => CustomBigIconPath;
     protected override Func<PlayerChoiceContext, Creature, decimal, Creature?, CardModel?, bool, Task> ApplyPowerFunc =>
         async (ctx, creature, amount, applier, cardSource, silent) =>
             await PowerCmd.Apply<StrengthPower>(ctx, creature, amount, applier, cardSource, silent);

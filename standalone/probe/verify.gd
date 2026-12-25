@@ -17,6 +17,18 @@ func _init():
     var transition = load("res://TrainerMod/transitions/trainer.tres") as ShaderMaterial
     if not transition or not transition.shader or transition.get_shader_parameter("threshold") != 0.0:
         quit(15); return
+    var power_icons = [
+        "all_out_attack_strength_power", "bear_command_power", "bloodthirst_trainer_power", "effortless_trainer_power", "elephant_command_power", "fall_back_trainer_power", "fervor_power", "flash_trap_trainer_power", "forelimb_power", "forest_deal_trainer_power", "fox_command_power", "hands_on_trainer_power", "hawk_command_power", "ice_trap_strength_power", "lion_command_power", "muster_active_power", "muster_trainer_power", "nature_trainer_power", "next_turn_tangled_power", "passive_income_trainer_power", "primal_form_power", "primal_wildness_power", "pursuit_power", "rabbit_command_power", "rat_command_power", "reflex_trainer_power", "scavenge_trainer_power", "set_traps_trainer_power", "stitched_command_power", "stone_toss_power", "swift_orders_power", "trap_master_trainer_power", "turtle_command_power", "watch_fire_power", "wolf_command_power"
+    ]
+    for power_name in power_icons:
+        for prefix in ["", "big/"]:
+            var path = "res://TrainerMod/images/powers/" + prefix + power_name + ".png"
+            var tex = load(path) as Texture2D
+            var size = 64 if prefix == "" else 256
+            if not tex or tex.get_size() != Vector2(size, size):
+                push_error("Missing or incorrectly sized power: " + path)
+                quit(25); return
+    print("Power icons verified: ", power_icons.size(), " pairs")
     for relic in ["bone_whistle", "bone_horn", "giant_collar", "silver_bell_trainer", "tinder_trainer", "honeydew_trainer", "eye_patch_trainer", "spear_trainer", "bait_trainer"]:
         for part in [relic, relic + "_outline", "big/" + relic]:
             var icon = load("res://TrainerMod/images/relics/" + part + ".png")
